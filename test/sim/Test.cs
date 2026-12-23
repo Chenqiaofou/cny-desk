@@ -13,7 +13,7 @@ namespace CnyDesk
         public readonly Bitmap Bmp; public readonly Graphics G; public Canvas Cv; public readonly Tiles T; public bool Dimmed; readonly IntPtr bits; public readonly int W, H;
         public Board(int w, int h, float k, float ox, float oy)
         {
-            W = w; H = h; bits = Marshal.AllocHGlobal(w * h * 4); Marshal.Copy(new int[w * h], 0, bits, w * h); Bmp = new Bitmap(w, h, w * 4, PixelFormat.Format32bppPArgb, bits); G = Graphics.FromImage(Bmp);
+            W = w; H = h; bits = Marshal.AllocHGlobal(w * h * 4); Marshal.Copy(new int[w * h], 0, bits, w * h); Bmp = new Bitmap(w, h, w * 4, PixelFormat.Format32bppPArgb, bits); G = Graphics.FromImage(Bmp); G.Outline = true;
             Cv = new Canvas { Bits = bits, W = w, H = h, K = k, OX = ox, OY = oy }; T = new Tiles(w, h);
         }
         public bool Draw(Sim s) { return CnyDesk.Draw.Render(G, Cv, s, T, ref Dimmed); }

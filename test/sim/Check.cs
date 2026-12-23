@@ -187,6 +187,27 @@ namespace CnyDesk
             {
                 var s = Quiet(701, norm, false); s.Lanterns = s.WinLanterns = s.CoupletOn = s.FuOn = s.CrackerOn = s.ShowTable = s.Snow = s.Scraps = s.Countdown = false; s.PetLevel = 0; s.SyncPets(); s.ClearScraps(); s.Bits.Clear(); Run(s, 20, 1); using (var bd = new Board(960, 540, .5f, 0, 0)) { bd.Draw(s); bd.Draw(s); bool idle = !bd.Draw(s) && Leftover(bd) == 0; s.StartShow(false); bool on = false; for (int i = 0; i < 180; i++) { s.Step(1); on |= bd.Draw(s); } s.StopShow(); bool skipOk = true; for (int i = 0; i < 60 * 25; i++) { s.Step(1); bool m = bd.Draw(s); if (!m && Leftover(bd) != 0) skipOk = false; } bool off = !bd.Draw(s); Ok(idle && on && skipOk && off, "屏幕上什么都没有时不再重复交给系统显示；一有烟花马上又画，放完擦干净（" + idle + on + skipOk + off + "）"); }
             }
+            {      // 画不过来时降清晰度，闲下来要能升回去；慢电脑也不能忽清忽糊。cost = 第几秒、是不是低清、是不是少光，一帧要几毫秒
+                Func<Func<float, bool, bool, double>, float, float[]> live = delegate(Func<float, bool, bool, double> cost, float secs)
+                {
+                    var p = new Pace(); float t = 0, hi = 0, back = -1, n = 0; bool was = false; while (t < secs) { int d = p.Cap ? 2 : 1; p.Took(cost(t, p.Lo, p.Lite), d); t += d / 60f; if (p.Lo != was) { n++; was = p.Lo; } if (!p.Lo) hi += d / 60f; if (p.Lo || p.Lite || p.Cap) back = -1; else if (back < 0) back = t; }
+                    return new[] { back, n, hi / secs, p.Cap ? 1 : 0 };
+                };
+                var m5 = live((t, lo, lite) => t > 30 && t < 50 ? (lite ? 9.5 : lo ? 11 : 14) : lo ? 5.4 : 5.9, 300); var blip = live((t, lo, lite) => t > 30 && t < 31 ? 25 : lo ? 5.4 : 5.9, 300);
+                var slow = live((t, lo, lite) => lo ? 6.5 : 9.5, 1800); var weak = live((t, lo, lite) => lite ? 18 : lo ? 22 : 30, 600); var hour = live((t, lo, lite) => t % 120 < 20 ? (lite ? 9.5 : lo ? 11 : 14) : lo ? 5.4 : 5.9, 3600);
+                Ok(m5[0] > 50 && m5[0] < 85 && m5[1] == 2, "Mac：放完大烟花，清晰度和火星在 " + (m5[0] - 50).ToString("0") + " 秒内都恢复"); Ok(blip[0] > 31 && blip[0] < 55 && blip[1] == 2, "Mac：电脑只卡了一下，" + (blip[0] - 31).ToString("0") + " 秒后恢复高清");
+                Ok(slow[1] <= 16 && slow[2] < .02f, "Mac：画不动高清的旧电脑，半小时只试 " + (int)(slow[1] / 2) + " 次，不会忽清忽糊"); Ok(weak[3] == 1 && weak[1] == 1, "Mac：很慢的电脑稳在 30 帧，不来回跳"); Ok(hour[2] > .5f, "Mac：每两分钟放一次烟花，一小时里 " + (hour[2] * 100).ToString("0") + "% 的时间是高清");
+            }
+            {      // 桌面上的字按轮廓画：同一句话不管多大、什么角度、多少种字号，只存一份；也要跟系统画的一样粗、一样宽
+                var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }; string bad1 = ""; int shapes0 = 0;
+                foreach (var q in new[] { new { S = "恭喜发财！", F = "Microsoft YaHei UI", P = 14f, B = FontStyle.Regular }, new { S = "福", F = "KaiTi", P = 9f, B = FontStyle.Bold }, new { S = "Zz ♪", F = "Microsoft YaHei UI", P = 18f, B = FontStyle.Bold } })
+                {
+                    double[] ink = new double[2]; float[] wide = new float[2]; for (int v = 0; v < 2; v++) using (var bd = new Board(400, 120, 1, 0, 0)) { bd.G.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; bd.G.Outline = v == 1; bd.G.TranslateTransform(200, 60); bd.G.ScaleTransform(2, 2); var f = new Font(q.F, q.P, q.B, GraphicsUnit.Pixel); bd.G.DrawString(q.S, f, new SolidBrush(Color.White), 0, 0, sf); wide[v] = bd.G.MeasureString(q.S, f, PointF.Empty, sf).Width; foreach (int px in bd.Pixels()) ink[v] += (uint)px >> 24; }
+                    if (Math.Abs(ink[1] / ink[0] - 1) > .16 || Math.Abs(wide[1] / wide[0] - 1) > .03) bad1 += q.S + " 粗细 " + (ink[1] / ink[0]).ToString("0.00") + " 宽 " + (wide[1] / wide[0]).ToString("0.00") + "  ";
+                }
+                using (var bd = new Board(400, 120, 1, 0, 0)) { shapes0 = CGText.ShapeCount; for (int i = 0; i < 300; i++) { bd.G.ResetTransform(); bd.G.TranslateTransform(200, 60); bd.G.RotateTransform(i * .37f); bd.G.ScaleTransform(1 + i * .003f, 1 + i * .003f); bd.G.DrawString("咚咚锵", new Font("KaiTi", 6 + i * .5f % 40, FontStyle.Bold, GraphicsUnit.Pixel), new SolidBrush(Color.White), 0, 0, sf); } shapes0 = CGText.ShapeCount - shapes0; }
+                Ok(bad1 == "" && shapes0 == 1, "Mac 上的字按轮廓画：300 种大小和角度只存 " + shapes0 + " 份，粗细和宽度跟系统画的一样 " + bad1);
+            }
             {
                 int n = 0, inn = 0; float least = 9; string worst = ""; int[][] scr = { new[] { 1024, 768 }, new[] { 1366, 768 }, new[] { 1280, 720 }, new[] { 1280, 800 }, new[] { 800, 600 }, new[] { 1920, 1080 }, new[] { 2560, 1440 }, new[] { 3840, 2160 } };
                 foreach (var z in scr) foreach (float dpi in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f })
