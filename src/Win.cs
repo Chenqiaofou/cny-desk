@@ -1080,11 +1080,22 @@ namespace CnyDesk
             IntPtr oldCtx = IntPtr.Zero; try { oldCtx = Native.SetThreadDpiAwarenessContext(new IntPtr(-2)); } catch { }
             try
             {
-                if (card == null || card.IsDisposed) { Icon fi = null; try { fi = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { } card = new CardForm(this, fi ?? icon); }
+                if (card == null || card.IsDisposed) { Icon fi = null; try { fi = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { } card = new CardForm(this, fi ?? icon, fi); card.FormClosed += delegate { if (!Exiting) try { invoker.BeginInvoke(new MethodInvoker(CardGone)); } catch (Exception ex) { Program.Log(ex); } }; }
                 card.Show(); if (card.WindowState == FormWindowState.Minimized) card.WindowState = FormWindowState.Normal; card.Activate(); card.BringToFront();
             }
             catch (Exception ex) { Program.Log(ex); Balloon(Lang.T("贺年图打不开，错误已记到 error.log。", "The New Year card could not open. Details are in error.log.")); }
             finally { if (oldCtx != IntPtr.Zero) try { Native.SetThreadDpiAwarenessContext(oldCtx); } catch { } }
+        }
+
+        // 一张贺年图十几 MB，关了窗口系统不会马上收走，开开关关就越攒越多。等窗口拆完，主动收一次，把空出来的大块还给系统
+        void CardGone()
+        {
+            try
+            {
+                if (card != null && card.IsDisposed) card = null;      // 自己不能攥着它，不然收不掉
+                GC.Collect(); GC.WaitForPendingFinalizers(); System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce; GC.Collect();
+            }
+            catch (Exception ex) { Program.Log(ex); }
         }
 
         public void PanelHidden()

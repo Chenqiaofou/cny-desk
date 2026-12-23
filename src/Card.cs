@@ -157,10 +157,11 @@ namespace CnyDesk
         {
             Alone(gr, 2f, delegate
             {
-                const float max = 640; bool en = Latin(s); Func<float, Font> font = v => en ? Serif(v) : F(v, true, true); string a = s, b = null; float px = en ? 50 : 60; while (px > 42 && TextW(s, font(px)) > max) px -= 1;
-                if (TextW(s, font(px)) > max) { int cut = Half(s); a = s.Substring(0, cut).Trim(); b = s.Substring(cut).Trim(); px = en ? 44 : 50; while (px > 16 && Math.Max(TextW(a, font(px)), TextW(b, font(px))) > max) px -= 1; }
-                float tw = TextW(a, font(px)); if (b != null) tw = Math.Max(tw, TextW(b, font(px))); float w = tw + 96, h = b == null ? px * 1.3f + 44 : px * 2.6f + 48, x = GreetCard.W / 2f - w / 2, y = 604 - h / 2; var st = g.Save(); g.TranslateTransform(x, y); g.FillRectangle(B(HA(0x000000, .22f)), 5, 7, w, h); Paper(w, h, 21); g.Restore(st);
-                Action<string, float> put = (t, cy) => { Text(t, font(px), HA(0x7A0F18, .75f), GreetCard.W / 2f + px * .035f, cy + px * .045f); Text(t, font(px), H(0xFFDC86), GreetCard.W / 2f, cy); };
+                var all = Bits(s); if (all.Count == 0) { s = GreetCard.Default; all = Bits(s); }      // 一个字都画不出来：用默认的那句
+                const float max = 640; bool en = all.TrueForAll(q => q.Mark != null || Latin(q.T)); List<Bit> a = all, b = null; float px = en ? 50 : 60; while (px > 42 && BitsW(a, px, en) > max) px -= 1;
+                if (BitsW(a, px, en) > max) { int cut = Half(s); a = Bits(s.Substring(0, cut).Trim()); b = Bits(s.Substring(cut).Trim()); px = en ? 44 : 50; while (px > 16 && Math.Max(BitsW(a, px, en), BitsW(b, px, en)) > max) px -= 1; }
+                float tw = BitsW(a, px, en); if (b != null) tw = Math.Max(tw, BitsW(b, px, en)); float w = tw + 96, h = b == null ? px * 1.3f + 44 : px * 2.6f + 48, x = GreetCard.W / 2f - w / 2, y = 604 - h / 2; var st = g.Save(); g.TranslateTransform(x, y); g.FillRectangle(B(HA(0x000000, .22f)), 5, 7, w, h); Paper(w, h, 21); g.Restore(st);
+                Action<List<Bit>, float> put = (t, cy) => { PutBits(t, px, en, HA(0x7A0F18, .75f), GreetCard.W / 2f + px * .035f, cy + px * .045f, true); PutBits(t, px, en, H(0xFFDC86), GreetCard.W / 2f, cy, false); };
                 if (b == null) put(a, y + h / 2); else { put(a, y + h / 2 - px * .64f); put(b, y + h / 2 + px * .64f); }
             });
         }
@@ -168,7 +169,89 @@ namespace CnyDesk
         static int Half(string s)
         {
             int best = -1; for (int i = 1; i < s.Length; i++) if (" ，。！？、；,.!?;~～".IndexOf(s[i - 1]) >= 0 && (best < 0 || Math.Abs(i - s.Length / 2) < Math.Abs(best - s.Length / 2))) best = i;
-            if (best > 0 && Math.Abs(best - s.Length / 2) <= s.Length / 4 + 1) return best; int at = 0; foreach (var q in Sim.Glyphs(s)) { at += q.Length; if (at >= s.Length / 2f) break; } return Math.Min(at, s.Length - 1);
+            if (best > 0 && Math.Abs(best - s.Length / 2) <= s.Length / 4 + 1) return best; int at = 0; int[] c = Points(s); for (int i = 0; i < c.Length; ) { int e = Cluster(c, i); if (e == i) e = i + 1; for (; i < e; i++) at += c[i] > 0xFFFF ? 2 : 1; if (at >= s.Length / 2f) break; } return Math.Min(at, s.Length - 1);
+        }
+
+        // ---------- 一句话里夹着表情符号 ----------
+        // Windows 画字的那套东西不会给表情换字体，也不认识“看不见的符号”和拼起来的表情，直接画就是一排方框，还会连累旁边的字换字体。
+        // 所以把一句话拆开：平常的字一段一段，用原来的字体；表情一个一个，用表情字体。每个表情先在一张小纸上试画一下：
+        // 整个儿画出来是彩色的（Mac）就整个儿画；不是（Windows），就拆成单个的，画成跟字一样的金色；试出来是方框或者空白的，跳过
+        class Bit { public string T; public Mark Mark; }
+        class Mark { public string T; public int Fam; public float W, DY; public bool Color; }      // 能画的一个表情：用哪个字体、多宽、要往上挪多少才居中（都按字号 1 算）
+        const float MarkK = .9f;      // 表情比字小一点才一般高
+        static int[] Points(string s) { var o = new List<int>(); for (int i = 0; i < s.Length; i++) if (char.IsHighSurrogate(s[i]) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1])) { o.Add(char.ConvertToUtf32(s[i], s[i + 1])); i++; } else o.Add(s[i]); return o.ToArray(); }
+        static string Str(int c) { return c >= 0xD800 && c <= 0xDFFF ? "" : char.ConvertFromUtf32(c); }
+        static bool Picture(int c) { return c >= 0x1F000 && c <= 0x1FBFF || c >= 0x2600 && c <= 0x27BF || c >= 0x2B00 && c <= 0x2BFF || c >= 0x2300 && c <= 0x23FF; }
+        static bool Tone(int c) { return c >= 0x1F3FB && c <= 0x1F3FF; }
+        static bool Key(int c) { return c >= '0' && c <= '9' || c == '#' || c == '*'; }      // 后面跟个方框就是电话按键那种 1️⃣
+        static bool Letter(int c) { return c >= 0x1F1E6 && c <= 0x1F1FF; }      // 两个拼成一面国旗
+        // 自己不占地方的符号：换样子的、连字的、调方向的、半个字符……
+        static bool Unseen(int c) { return c >= 0xFE00 && c <= 0xFE0F || c >= 0x200B && c <= 0x200F || c >= 0x202A && c <= 0x202E || c >= 0x2060 && c <= 0x206F || c == 0xFEFF || c == 0x20E3 || c >= 0xE0000 && c <= 0xE01EF || c >= 0xD800 && c <= 0xDFFF || c < 32; }
+        // 从第 i 个开始的一整个表情到哪儿为止；不是表情就返回 i
+        static int Cluster(int[] c, int i)
+        {
+            bool vs = i + 1 < c.Length && c[i + 1] == 0xFE0F; if (Key(c[i]) && i + (vs ? 2 : 1) < c.Length && c[i + (vs ? 2 : 1)] == 0x20E3) return i + (vs ? 3 : 2); if (!Picture(c[i]) && !(vs && c[i] > 0x7F && !Unseen(c[i]))) return i; int j = i + 1; if (Letter(c[i]) && j < c.Length && Letter(c[j])) j++;
+            while (j < c.Length) { if (c[j] >= 0xFE00 && c[j] <= 0xFE0F || Tone(c[j]) || c[j] == 0x20E3 || c[j] >= 0xE0020 && c[j] <= 0xE007F) j++; else if (c[j] == 0x200D && j + 1 < c.Length && Picture(c[j + 1])) j += 2; else break; }
+            return j;
+        }
+        static List<Bit> Bits(string s)
+        {
+            var o = new List<Bit>(); int[] c = Points(s); string run = ""; Action end = () => { if (run != "") { var q = new Bit(); q.T = run; o.Add(q); run = ""; } };
+            for (int i = 0; i < c.Length; )
+            {
+                int e = Cluster(c, i); if (e == i) { bool join = (c[i] == 0x200C || c[i] == 0x200D) && i > 0 && c[i - 1] >= 0x600 && c[i - 1] < 0x1C00; if (join || !Unseen(c[i])) run += Str(c[i]); i++; continue; }      // 阿拉伯文、印地文里的连字符号要留着
+                string t = ""; for (int j = i; j < e; j++) t += Str(c[j]); var got = Marks(t, c, i, e); if (Key(c[i]) && (got.Length == 0 || !got[0].Color)) { run += Str(c[i]); i = e; continue; } end(); foreach (var m in got) { var q = new Bit(); q.T = m.T; q.Mark = m; o.Add(q); } i = e;
+            }
+            end(); return o;
+        }
+        static readonly Dictionary<string, Mark[]> marks = new Dictionary<string, Mark[]>();
+        static Mark[] Marks(string t, int[] c, int from, int to)
+        {
+            Mark[] got; if (marks.TryGetValue(t, out got)) return got; var o = new List<Mark>(); var one = Try("\U0001F600", 0); var m = Try(t, 0);
+            if (m != null && m.Color && (one == null || m.W < one.W * 1.3f)) o.Add(m);
+            else for (int i = from; i < to; i++)      // 拆开：肤色、男女记号不单独画
+            {
+                if (Unseen(c[i]) || i > from && (Tone(c[i]) || c[i] == 0x2640 || c[i] == 0x2642)) continue; for (int f = 0; f < 2; f++) { m = Try(Str(c[i]), f); if (m != null) { o.Add(m); break; } }
+            }
+            if (marks.Count > 300) marks.Clear(); return marks[t] = o.ToArray();
+        }
+        static FontFamily[] markFam;
+        static Font MarkFont(int fam, float px)
+        {
+            if (markFam == null) markFam = new[] { Pick("Segoe UI Emoji", "Segoe UI Symbol"), Pick("Segoe UI Symbol", "Segoe UI Emoji") }; px = Math.Max(5, (float)Math.Round(px * 2) / 2); string key = "m" + fam + px; Font f; if (fonts.TryGetValue(key, out f)) return f;
+            if (fonts.Count > 160) fonts.Clear(); f = new Font(markFam[fam], px, FontStyle.Regular, GraphicsUnit.Pixel); fonts[key] = f; return f;
+        }
+        // 用纯蓝色在一张小纸上试画一个。返回 null = 画不出来（空白，或者跟“没有这个字”的方框一模一样）
+        const int TryW = 288, TryH = 144, TryPx = 64; static readonly Dictionary<int, ulong[]> boxes = new Dictionary<int, ulong[]>();
+        public static void ForgetMarks() { marks.Clear(); boxes.Clear(); }
+        static ulong Sum(int[] px) { ulong h = 14695981039346656037UL; foreach (int v in px) h = unchecked((h ^ (uint)v) * 1099511628211UL); return h; }
+        static Mark Try(string t, int fam)
+        {
+            var f = MarkFont(fam, TryPx); ulong[] no; if (!boxes.TryGetValue(fam, out no)) boxes[fam] = no = new[] { Sum(Sheet("\U0001FFFD", f)), Sum(Sheet("\U0001F8FF", f)), Sum(Sheet("\u2FE3", f)) };      // 这几个号没有分配给任何字，画出来的一定是方框
+            var px = Sheet(t, f); int top = TryH, bot = -1; bool color = false; for (int i = 0; i < px.Length; i++) { if (((uint)px[i] >> 24) < 40) continue; top = Math.Min(top, i / TryW); bot = Math.Max(bot, i / TryW); if (((px[i] >> 16) & 255) > 24 || ((px[i] >> 8) & 255) > 24) color = true; }
+            if (bot < 0) return null; if (Array.IndexOf(no, Sum(px)) >= 0) return null;
+            var m = new Mark(); m.T = t; m.Fam = fam; m.W = TextW(t, f) / TryPx; m.DY = ((top + bot + 1) / 2f - TryH / 2f) / TryPx; m.Color = color; return m;
+        }
+        static int[] Sheet(string t, Font f)
+        {
+            var px = new int[TryW * TryH]; var pin = GCHandle.Alloc(px, GCHandleType.Pinned); var old = g;
+            try { using (var b = new Bitmap(TryW, TryH, TryW * 4, PixelFormat.Format32bppPArgb, pin.AddrOfPinnedObject())) using (var gg = Graphics.FromImage(b)) { g = gg; g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.AntiAlias; Text(t, f, H(0x0000FF), TryW / 2f, TryH / 2f); g.Flush(FlushIntention.Sync); } }
+            finally { g = old; pin.Free(); } return px;
+        }
+        static Font BitFont(float px, bool en) { return en ? Serif(px) : F(px, true, true); }
+        // 量宽度时两头的空格不算数，所以空格单独加
+        static float BitW(Bit q, float px, bool en, out float lead)
+        {
+            lead = 0; if (q.Mark != null) return q.Mark.W * px * MarkK; var f = BitFont(px, en); string t = q.T.Trim(' '); float sp = q.T.Length == t.Length ? 0 : TextW("a a", f) - TextW("aa", f); lead = t == "" ? 0 : (q.T.Length - q.T.TrimStart(' ').Length) * sp; return (t == "" ? 0 : TextW(t, f)) + (q.T.Length - t.Length) * sp;
+        }
+        static float BitsW(List<Bit> all, float px, bool en) { float w = 0, l; foreach (var q in all) w += BitW(q, px, en, out l); return w; }
+        static void PutBits(List<Bit> all, float px, bool en, Color c, float cx, float cy, bool shadow)
+        {
+            float x = cx - BitsW(all, px, en) / 2, lead; foreach (var q in all)
+            {
+                float w = BitW(q, px, en, out lead); if (q.Mark != null) { if (!shadow || !q.Mark.Color) Text(q.T, MarkFont(q.Mark.Fam, px * MarkK), c, x + w / 2, cy - q.Mark.DY * px * MarkK); }      // 彩色的不用垫影子
+                else { string t = q.T.Trim(' '); var f = BitFont(px, en); if (t != "") Text(t, f, c, x + lead + TextW(t, f) / 2, cy); } x += w;
+            }
         }
     }
 }

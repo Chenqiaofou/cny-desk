@@ -119,15 +119,16 @@ namespace CnyDesk
     // 贺年图的窗口：一张图、一行字、一个“保存”
     class CardForm : Form
     {
-        readonly CardUI ui; readonly TextBox edit = new TextBox(); readonly Timer timer = new Timer(); readonly float k; readonly Bitmap pic; GCHandle pin; string look = "";
-        public CardForm(App app, Icon icon)
+        CardUI ui; readonly TextBox edit = new TextBox(); readonly Timer timer = new Timer(); readonly float k; readonly Bitmap pic; readonly Icon own; GCHandle pin; Font ink; string look = "";
+        public CardForm(App app, Icon icon, Icon mine)
         {
+            own = mine;
             using (var g = Graphics.FromHwnd(IntPtr.Zero)) k = g.DpiX / 96f; ui = new CardUI(app.Overlay.Sim); ui.Save = SaveIt; ui.Dark = ControlForm.DarkNow();
             Text = Lang.T("贺年图", "New Year card"); Icon = icon; FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; AutoScaleMode = AutoScaleMode.None; ClientSize = new Size(100, 100); int frame = Height - ClientSize.Height;
             var work = Screen.FromPoint(Cursor.Position).WorkingArea; ui.Fit((work.Height - frame - 12 * k) / k, k); ClientSize = new Size((int)Math.Round(ui.FullW * k), (int)Math.Round(ui.FullH * k)); StartPosition = FormStartPosition.Manual; Location = PanelUI.Inside(work, Size, new Point(work.Left + (work.Width - Width) / 2, work.Top + (work.Height - Height) / 2));
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true); KeyPreview = true;
             pin = GCHandle.Alloc(ui.Small, GCHandleType.Pinned); pic = new Bitmap(ui.SW, ui.SH, ui.SW * 4, PixelFormat.Format32bppRgb, pin.AddrOfPinnedObject());
-            edit.BorderStyle = BorderStyle.None; edit.MaxLength = GreetCard.MaxWish; edit.Font = new Font("Microsoft YaHei UI", 13.5f * k, FontStyle.Regular, GraphicsUnit.Pixel); edit.ImeMode = ImeMode.NoControl; edit.BackColor = ui.Dark ? Color.FromArgb(0x48, 0x48, 0x4A) : Color.FromArgb(0xE6, 0xE6, 0xEB); edit.ForeColor = ui.Dark ? Color.FromArgb(0xF5, 0xF5, 0xF7) : Color.FromArgb(0x1D, 0x1D, 0x1F);
+            edit.BorderStyle = BorderStyle.None; edit.MaxLength = GreetCard.MaxWish; edit.Font = ink = new Font("Microsoft YaHei UI", 13.5f * k, FontStyle.Regular, GraphicsUnit.Pixel); edit.ImeMode = ImeMode.NoControl; edit.BackColor = ui.Dark ? Color.FromArgb(0x48, 0x48, 0x4A) : Color.FromArgb(0xE6, 0xE6, 0xEB); edit.ForeColor = ui.Dark ? Color.FromArgb(0xF5, 0xF5, 0xF7) : Color.FromArgb(0x1D, 0x1D, 0x1F);
             edit.TextChanged += delegate { try { ui.Words = edit.Text; } catch (Exception ex) { Program.Log(ex); } Invalidate(); }; ControlForm.Hint(edit, () => GreetCard.Default); edit.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; SaveIt(); } };
             int h = edit.PreferredHeight; float ey = 20 + ui.IH + 14 + 17; edit.Bounds = new Rectangle((int)(30 * k), (int)(ey * k - h / 2f), (int)((ui.FullW - 40 - 96 - 20) * k), h); Controls.Add(edit);
             timer.Interval = 33; timer.Tick += delegate { if (!Visible || WindowState == FormWindowState.Minimized) return; bool tip = ui.TipT > 0; ui.Tick(.033f); string now = ui.Hot + "|" + ui.Down; if (tip || now != look) { look = now; Invalidate(); } }; timer.Start();
@@ -149,6 +150,6 @@ namespace CnyDesk
                 ui.Saved(ok); Invalidate();
             }
         }
-        protected override void Dispose(bool disposing) { if (disposing) { timer.Stop(); timer.Dispose(); pic.Dispose(); if (pin.IsAllocated) pin.Free(); } base.Dispose(disposing); }
+        protected override void Dispose(bool disposing) { if (disposing) { timer.Stop(); timer.Dispose(); pic.Dispose(); if (pin.IsAllocated) pin.Free(); } base.Dispose(disposing); if (disposing) { if (ink != null) ink.Dispose(); if (own != null) own.Dispose(); ink = null; ui = null; } }
     }
 }
