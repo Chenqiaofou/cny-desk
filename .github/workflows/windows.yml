@@ -1,0 +1,53 @@
+# Installs, runs and removes the app on real Windows machines, and keeps the screenshots in the branch "windows-check".
+name: Windows check
+on:
+  workflow_dispatch:
+  push:
+    paths: ['src/**', 'pkg/**', 'pack.py', 'test/windows/**', '.github/workflows/windows.yml']
+    branches: [main]
+permissions:
+  contents: write
+concurrency:
+  group: windows-check
+  cancel-in-progress: true
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pack
+        run: python pack.py
+      - name: Install, play and uninstall like a user
+        shell: pwsh
+        run: ./test/windows/check.ps1 -Out shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.os }}
+          path: shots
+  keep:
+    needs: check
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: /tmp/shots
+      - name: Keep the pictures in a branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout --orphan windows-check
+          git rm -rfq .
+          cp -r /tmp/shots/. .
+          git add -A
+          git commit -qm "Screenshots for ${GITHUB_SHA::7}"
+          git push -f origin windows-check
