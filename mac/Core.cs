@@ -253,7 +253,12 @@ namespace CnyDesk
             try { card = new CardUI(sim); card.Save = delegate { host.Go(Ask.CardSave, 0); }; card.Fit(room, k); o[0] = card.FullW; o[1] = card.FullH; o[2] = 30; o[3] = 20 + card.IH + 14; o[4] = card.FullW - 40 - 96 - 20; o[5] = 34; return 1; }
             catch (Exception ex) { Log(ex); card = null; return 0; }
         }
-        public static void CardClose() { card = null; Forget(910, 914); }
+        // 一张图约 12 MB，关了窗口就马上还给系统；不主动收的话，开关十次会多占 120 MB 一直不还
+        public static void CardClose()
+        {
+            card = null; Forget(910, 914);
+            System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce; GC.Collect(2, GCCollectionMode.Aggressive, true, true);
+        }
         public static unsafe void CardPaint(int slot, IntPtr bits, int w, int h, float k, float sec, int dark)
         {
             if (card == null) return;
