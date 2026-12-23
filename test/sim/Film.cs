@@ -26,6 +26,9 @@ namespace CnyDesk
             if (what == "sheep") { sim.StartSheep(); sc = get("数羊"); fixX = 880; }
             if (what == "lion") { sim.StartLion(); sc = get("舞狮"); who = () => sc.Cast.Count > 0 ? sc.Cast[0] : null; }
             if (what.StartsWith("sweep")) { for (int j = 0; j < 4; j++) for (int i = 0; i < 40; i++) sim.PaperBurst(300 + j * 260, sim.MainGround.Rect.Top - 60, 4, 1); for (int i = 0; i < 200; i++) sim.Step(1); sim.StartSweep(); sc = get("扫地"); who = () => sc.Cast.Count > 0 ? sc.Cast[0] : null; }
+            if (what == "cart") { foreach (var q in sim.Pets) if (q.On != null && !q.On.Ground) { } sim.StartCart(); fixX = cw / 2; fixY = 1080; if (cw < 1900) { fixX = -1; who = () => sim.Guests.Count > 0 ? sim.Guests[0] : null; } }
+            if (what.StartsWith("toy")) { int kd = what[3] - '0'; var ty = new Toy(); ty.Kind = kd; ty.Color = seed % 4; ty.Style = seed; ty.State = 1; ty.X = 700; ty.Y = sim.MainGround.Rect.Top; sim.Toys.Add(ty); sim.LightToy(ty); fixX = 700; }
+            if (what == "play") { for (int j = 0; j < 5; j++) { var ty = new Toy(); ty.Kind = j; ty.State = 1; ty.X = 300 + j * 190; ty.Y = sim.MainGround.Rect.Top; sim.Toys.Add(ty); } bool okp = false; for (int j = 0; j < 60 * 60 && !(okp = sim.StartPlayToy()); j++) { sim.SetWindows(wins); sim.Step(1); } Console.WriteLine("小人点 " + okp); sc = get("点着玩"); who = () => sc.Cast[0]; }
             if (what == "eat") { Console.WriteLine("吃饭 " + sim.StartEat()); fixX = sim.TableX - 40; }
             if (what == "umb") { foreach (var p in sim.Pets) if (p.On != null && !p.On.Ground) { who = () => p; p.Go(p.On.Rect.Left - 26, 0); break; } }
             if (what == "lift") { foreach (var p in sim.Pets) if (p.State == 1 && p.On == sim.MainGround && p.Kind != 3) { var q = p; if (sim.StartLift(q)) { who = () => q; break; } } }
