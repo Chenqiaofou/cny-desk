@@ -22,7 +22,7 @@ if not exist "%CSC%" set "CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.ex
 if not exist "%CSC%" goto noexe
 if not exist "files\src\Win.cs" goto noexe
 set "EXE=%TEMP%\CnyDesk_uninst.exe"
-"%CSC%" /nologo /codepage:65001 /target:winexe /optimize+ /unsafe /out:"%EXE%" /r:System.dll /r:System.Core.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /win32icon:"files\cny.ico" "files\src\Px.cs" "files\src\Sim.cs" "files\src\Fire.cs" "files\src\Pets.cs" "files\src\Fest.cs" "files\src\Decor.cs" "files\src\Draw.cs" "files\src\DrawPets.cs" "files\src\Wall.cs" "files\src\Sound.cs" "files\src\PanelUI.cs" "files\src\Panel.cs" "files\src\Win.cs" >nul 2>&1
+"%CSC%" /nologo /codepage:65001 /target:winexe /optimize+ /unsafe /out:"%EXE%" /r:System.dll /r:System.Core.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /win32icon:"files\cny.ico" "files\src\Px.cs" "files\src\Sim.cs" "files\src\Fire.cs" "files\src\Pets.cs" "files\src\Fest.cs" "files\src\Goods.cs" "files\src\Decor.cs" "files\src\Draw.cs" "files\src\DrawPets.cs" "files\src\Wall.cs" "files\src\Sound.cs" "files\src\PanelUI.cs" "files\src\Panel.cs" "files\src\Win.cs" >nul 2>&1
 if not exist "%EXE%" goto noexe
 set "TMPEXE=1"
 

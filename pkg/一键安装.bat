@@ -20,7 +20,7 @@ if not exist "%DEST%" mkdir "%DEST%"
 if not exist "%DEST%" goto nodest
 echo   [1/3] 正在生成程序，大约 10 秒……
 del /f /q "%DEST%\CnyDesk.exe" >nul 2>&1
-"%CSC%" /nologo /codepage:65001 /target:winexe /optimize+ /unsafe /out:"%DEST%\CnyDesk.exe" /r:System.dll /r:System.Core.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /win32icon:"files\cny.ico" "files\src\Px.cs" "files\src\Sim.cs" "files\src\Fire.cs" "files\src\Pets.cs" "files\src\Fest.cs" "files\src\Decor.cs" "files\src\Draw.cs" "files\src\DrawPets.cs" "files\src\Wall.cs" "files\src\Sound.cs" "files\src\PanelUI.cs" "files\src\Panel.cs" "files\src\Win.cs" > "%DEST%\build.log" 2>&1
+"%CSC%" /nologo /codepage:65001 /target:winexe /optimize+ /unsafe /out:"%DEST%\CnyDesk.exe" /r:System.dll /r:System.Core.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /win32icon:"files\cny.ico" "files\src\Px.cs" "files\src\Sim.cs" "files\src\Fire.cs" "files\src\Pets.cs" "files\src\Fest.cs" "files\src\Goods.cs" "files\src\Decor.cs" "files\src\Draw.cs" "files\src\DrawPets.cs" "files\src\Wall.cs" "files\src\Sound.cs" "files\src\PanelUI.cs" "files\src\Panel.cs" "files\src\Win.cs" > "%DEST%\build.log" 2>&1
 if errorlevel 1 goto buildfail
 if not exist "%DEST%\CnyDesk.exe" goto buildfail
 echo   [2/3] 画除夕夜壁纸、换上、设置开机自启……
