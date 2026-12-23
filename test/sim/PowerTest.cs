@@ -43,6 +43,22 @@ namespace CnyDesk
             }
             return 0;
         }
+        // 照常挂着：剧情自己来。分开记“什么都没演”和每一段剧情各花多少。power auto [分钟] [热闹程度]
+        static int PowerAuto(string[] a)
+        {
+            int mins = a.Length > 2 ? int.Parse(a[2]) : 6, busy = a.Length > 3 ? int.Parse(a[3]) : 1; double all = 0; int cnt = 0; var by = new SortedDictionary<string, double[]>();
+            for (int seed = 1; seed <= 3; seed++)
+            {
+                var s = PowerSim(1, seed, 1, 1280, 832); s.AutoScenes = true; s.Busy = busy; var wins = PowerWins(1);
+                using (var b = new Board(2560, 1664, 2, 0, 0)) for (int i = 0; i < mins * 3600; i++)
+                {
+                    PowerStep(s, wins, 0, i, 1); if (i < 1200) { if (i > 1100) b.Draw(s); continue; }
+                    long t = Stopwatch.GetTimestamp(); b.Draw(s); double ms = (Stopwatch.GetTimestamp() - t) * 1000.0 / Stopwatch.Frequency; all += ms; cnt++;
+                    string k = ""; foreach (var q in s.Scenes) if (k.IndexOf(q.Name) < 0) k += (k == "" ? "" : "+") + q.Name; if (k == "") k = s.EmN > 40 ? "（没剧情，有火星）" : "（平静）"; double[] v; if (!by.TryGetValue(k, out v)) by[k] = v = new double[2]; v[0]++; v[1] += ms;
+                }
+            }
+            Console.WriteLine("照常挂着，热闹程度 " + busy + "：平均每帧画 " + (all / cnt).ToString("0.00") + " 毫秒"); var o = new List<string>(by.Keys); o.Sort((x, y) => by[y][1].CompareTo(by[x][1])); foreach (var k in o) Console.WriteLine("  " + (by[k][0] * 100 / cnt).ToString("0.0").PadLeft(5) + "% 的时间，每帧 " + (by[k][1] / by[k][0]).ToString("0.00") + "，占 " + (by[k][1] * 100 / all).ToString("0") + "%  " + k); return 0;
+        }
         // 固定几帧的像素。两种清晰度 × 三种场面
         static int Golden(string dir, int part)      // part 0～8：只做其中一份，好几份可以一起跑
         {

@@ -38,7 +38,7 @@ namespace CnyDesk
             if (m == "en") return En();
             if (m == "card") Cards(a);
             if (m == "cardcheck") { CardCheck(); EmojiCheck(); }
-            if (m == "power") return Power(a);
+            if (m == "power" && a.Length > 1 && a[1] == "auto") return PowerAuto(a); if (m == "power") return Power(a);
             if (m == "kept") return KeptCheck(a);
             if (m == "golden") return Golden(a[1], a.Length > 2 ? int.Parse(a[2]) : -1);
             if (m == "same") return Same(a[1], a[2]);
