@@ -46,7 +46,7 @@ function ErrLog($when) { $f = "$env:APPDATA\CnyDesk\error.log"; if (Test-Path $f
 function RunBat($bat, $name, $done, $max) {
   $p = Start-Process cmd.exe -ArgumentList '/c', "`"$bat`"" -WorkingDirectory (Split-Path $bat) -PassThru; $t = 0
   while ($t -lt $max -and -not (& $done) -and -not $p.HasExited) { Start-Sleep 1; $t++ }
-  Start-Sleep 5; Shot $name; Say "  $name 用了约 $t 秒"; if (-not $p.HasExited) { taskkill /pid $p.Id /t /f 2>$null | Out-Null }
+  Start-Sleep 5; Shot $name; Say "  $name 用了约 $t 秒"; if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }      # 只关黑窗口，别把它启动的程序一起带走
 }
 function Wall { (Get-ItemProperty 'HKCU:\Control Panel\Desktop').WallPaper }
 function RunKey { (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).CnyDesk }
@@ -56,7 +56,7 @@ Say "字体：$((New-Object System.Drawing.Text.InstalledFontCollection).Familie
 $zip = Get-ChildItem '发布包' -Filter *.zip | Select-Object -First 1; $dir = Join-Path $env:RUNNER_TEMP 'cny'; & 7z x -y "-o$dir" $zip.FullName | Out-Null; $top = (Get-ChildItem $dir -Directory | Select-Object -First 1).FullName
 Say "解压出来：$((Get-ChildItem $top).Name -join ', ')"
 $desk = [Environment]::GetFolderPath('Desktop'); $wall0 = Wall; Say "原来的壁纸：$wall0"
-Get-Process msedge, ServerManager -ErrorAction SilentlyContinue | Stop-Process -Force; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2; Shot '安装前'
+Get-Process msedge, ServerManager, WWAHost, UserOOBEBroker, CloudExperienceHostBroker -ErrorAction SilentlyContinue | Stop-Process -Force; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2; Shot '安装前'
 
 Say '== 安装'
 $res = "$env:LOCALAPPDATA\CnyDesk\install_result.txt"
@@ -72,11 +72,13 @@ Say '== 控制窗口'
 $panel = Wins | Where-Object { $_.Vis -and $_.Title -match '除夕' -and $_.W -gt 300 -and $_.W -lt 900 } | Select-Object -First 1
 Check '控制窗口开着' ([bool]$panel)
 if ($panel) {
+  $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; Check '控制窗口整个在屏幕里' ($panel.Y -ge 0 -and $panel.Y + $panel.B -le $wa.Bottom + 8) "底边 $($panel.Y + $panel.B)，工作区到 $($wa.Bottom)"
+  [W]::MoveWindow($panel.H, $wa.Right - $panel.W, 0, $panel.W, $panel.B, $true) | Out-Null; Start-Sleep 1
   [W]::SetForegroundWindow($panel.H) | Out-Null; $cl = [W]::Client($panel.H); $k = $cl[2] / 440.0; Say "     里面 $($cl -join ',')  放大 $k"
   $names = '放烟花', '推车送货', '年兽来了', '请财神', '叫舞狮', '奶奶扫地', '重看零点', '开饭啦'
   foreach ($i in 1, 0, 7, 2, 4, 6) {
-    $x = $cl[0] + [int]((64 + 104 * ($i % 4)) * $k); $y = $cl[1] + [int]((320 + 100 * [math]::Floor($i / 4)) * $k); Click $x $y; [W]::SetCursorPos(500, 300) | Out-Null
-    Start-Sleep 5; Shot "$($names[$i])-5秒"; Start-Sleep 5; Shot "$($names[$i])-10秒"; Start-Sleep 14; ErrLog $names[$i]; if (-not (App)) { Check "点了$($names[$i])以后还在跑" $false; break }
+    $x = $cl[0] + [int]((64 + 104 * ($i % 4)) * $k); $y = $cl[1] + [int]((320 + 100 * [math]::Floor($i / 4)) * $k); Click $x $y; [W]::SetCursorPos(420, 300) | Out-Null
+    Start-Sleep 5; Shot "$($names[$i])-5秒"; Start-Sleep 6; Shot "$($names[$i])-11秒"; Start-Sleep 12; ErrLog $names[$i]; if (-not (App)) { Check "点了$($names[$i])以后还在跑" $false; break }
   }
 }
 
@@ -97,7 +99,7 @@ Say '== 占用（跑 60 秒）'
 $a = App; if ($a) { $c0 = $a.TotalProcessorTime.TotalSeconds; Start-Sleep 60; $a.Refresh(); $cpu = ($a.TotalProcessorTime.TotalSeconds - $c0) / 60 * 100; Say ("     CPU {0:0.0}%（一个核算 100%，这台有 {1} 个核） 内存 {2:0} MB  句柄 {3}" -f $cpu, [Environment]::ProcessorCount, ($a.PrivateMemorySize64 / 1MB), $a.HandleCount) }
 ErrLog '跑了一阵'
 Say '== 再装一遍（覆盖安装）'
-Remove-Item $res -ErrorAction SilentlyContinue; RunBat (Join-Path $top '一键安装.bat') '再装一遍' { Test-Path $res } 90; Check '覆盖安装成功' ((Test-Path $res) -and ((Get-Content $res) -match '^app=ok')); Check '只有一个在跑' ((Get-Process CnyDesk -ErrorAction SilentlyContinue).Count -eq 1)
+Remove-Item $res -ErrorAction SilentlyContinue; RunBat (Join-Path $top '一键安装.bat') '再装一遍' { Test-Path $res } 90; Check '覆盖安装成功' ((Test-Path $res) -and ((Get-Content $res) -match '^app=ok')); $cnt = @(Get-Process CnyDesk -ErrorAction SilentlyContinue).Count; Check '只有一个在跑' ($cnt -eq 1) "$cnt 个"
 
 Say '== 卸载'
 if ($np) { Stop-Process -Id $np.Id -Force -ErrorAction SilentlyContinue }
