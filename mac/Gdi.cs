@@ -182,6 +182,7 @@ namespace System.Drawing
         [DllImport(CF)] static extern void CFRelease(IntPtr p);
         [DllImport(CF)] static extern IntPtr CFDictionaryCreate(IntPtr a, IntPtr[] k, IntPtr[] v, long n, IntPtr kc, IntPtr vc);
         [DllImport(CF)] static extern IntPtr CFAttributedStringCreate(IntPtr a, IntPtr s, IntPtr d);
+        [DllImport(CT)] static extern IntPtr CTFontCreateUIFontForLanguage(uint kind, double size, IntPtr lang);
         [DllImport(CT)] static extern IntPtr CTFontCreateWithName(IntPtr n, double size, IntPtr m);
         [DllImport(CT)] static extern IntPtr CTFontCreateCopyWithSymbolicTraits(IntPtr f, double size, IntPtr m, uint v, uint mask);
         [DllImport(CT)] static extern IntPtr CTLineCreateWithAttributedString(IntPtr s);
@@ -193,7 +194,8 @@ namespace System.Drawing
         public static IntPtr MakeFont(string name, float size, bool bold)
         {
             string key = name + size + bold; IntPtr f; if (cache.TryGetValue(key, out f)) return f;
-            string n = name == "KaiTi" ? (bold ? "STKaitiSC-Bold" : "STKaitiSC-Regular") : (bold ? "PingFangSC-Semibold" : "PingFangSC-Regular");
+            if (name == "Segoe UI") { f = CTFontCreateUIFontForLanguage(bold ? 3u : 2u, size, IntPtr.Zero); if (f != IntPtr.Zero) { if (cache.Count > 400) cache.Clear(); cache[key] = f; return f; } }      // 英文界面用系统自己的字体
+            string n = name == "Georgia" ? (bold ? "Georgia-Bold" : "Georgia") : name == "KaiTi" ? (bold ? "STKaitiSC-Bold" : "STKaitiSC-Regular") : (bold ? "PingFangSC-Semibold" : "PingFangSC-Regular");
             IntPtr s = CFStringCreateWithCharacters(IntPtr.Zero, n, n.Length);
             f = CTFontCreateWithName(s, size, IntPtr.Zero); CFRelease(s);
             // 楷体是系统按需下载的字体，有的 Mac 上没有（系统会悄悄换成西文字体）：没有就用系统必带的粗宋体
@@ -228,14 +230,15 @@ namespace System.Drawing
         [DllImport(CF)] static extern IntPtr CFArrayGetValueAtIndex(IntPtr a, long i);
         [DllImport(CF)] static extern IntPtr CFDictionaryGetValue(IntPtr d, IntPtr k);
         [StructLayout(LayoutKind.Sequential)] struct CFRange { public long At, N; }
-        class Shape { public IntPtr Path; public float Asc, Desc, W; }
+        class Shape { public IntPtr Path; public float Asc, Desc, W, B; }
         static readonly Dictionary<string, Shape> shapes = new Dictionary<string, Shape>();
         public static int ShapeCount { get { return shapes.Count; } }
         static Shape ShapeOf(string s, Font f)
         {
             string key = f.Name + ((f.Style & FontStyle.Bold) != 0 ? "|b|" : "|r|") + s; Shape o; if (shapes.TryGetValue(key, out o)) return o;
             if (shapes.Count > 200) { foreach (var v in shapes.Values) if (v.Path != IntPtr.Zero) CG.CGPathRelease(v.Path); shapes.Clear(); }
-            double a, d, l; IntPtr ln = Line(s, new Font(f.Name, Base, f.Style, GraphicsUnit.Pixel)); double w = CTLineGetTypographicBounds(ln, out a, out d, out l); o = new Shape { Asc = (float)a, Desc = (float)d, W = (float)w };
+            float bs = f.Name == "Segoe UI" ? 16 : Base;      // 系统的英文字体大字挤、小字松，按平时用的大小存轮廓
+            double a, d, l; IntPtr ln = Line(s, new Font(f.Name, bs, f.Style, GraphicsUnit.Pixel)); double w = CTLineGetTypographicBounds(ln, out a, out d, out l); o = new Shape { Asc = (float)a, Desc = (float)d, W = (float)w, B = bs };
             IntPtr path = CG.CGPathCreateMutable(), runs = CTLineGetGlyphRuns(ln), kFont = Marshal.ReadIntPtr(Sym(true, "kCTFontAttributeName")); bool color = false;
             for (long i = 0; i < CFArrayGetCount(runs) && !color; i++)
             {
@@ -246,7 +249,7 @@ namespace System.Drawing
             CFRelease(ln); if (color) CG.CGPathRelease(path); else o.Path = path; shapes[key] = o; return o;
         }
 
-        public static SizeF Measure(string s, Font f, bool live) { if (live) { var o = ShapeOf(s, f); if (o.Path != IntPtr.Zero) return new SizeF(o.W * f.Size / Base, f.Size * 1.32f); } return Measure(s, f); }
+        public static SizeF Measure(string s, Font f, bool live) { if (live) { var o = ShapeOf(s, f); if (o.Path != IntPtr.Zero) return new SizeF(o.W * f.Size / o.B, f.Size * 1.32f); } return Measure(s, f); }
         // 在当前坐标系（y 向下）里，左上角 (x, y) 画一行。live = 按轮廓画
         public static void Draw(IntPtr ctx, string s, Font f, float x, float y, bool live)
         {
@@ -256,7 +259,7 @@ namespace System.Drawing
                 var o = ShapeOf(s, f);
                 if (o.Path != IntPtr.Zero)
                 {
-                    float q = f.Size / Base; CG.CGContextTranslateCTM(ctx, x, y + (lh - (o.Asc + o.Desc) * q) / 2 + o.Asc * q); CG.CGContextScaleCTM(ctx, q, -q); CG.CGContextBeginPath(ctx); CG.CGContextAddPath(ctx, o.Path);
+                    float q = f.Size / o.B; CG.CGContextTranslateCTM(ctx, x, y + (lh - (o.Asc + o.Desc) * q) / 2 + o.Asc * q); CG.CGContextScaleCTM(ctx, q, -q); CG.CGContextBeginPath(ctx); CG.CGContextAddPath(ctx, o.Path);
                     // 系统画字会加粗一点点，轮廓描一圈细边，跟它一样粗：不然车一停，字就忽然变粗
                     CG.CGContextSetLineWidth(ctx, .25 / q); CG.CGContextSetLineJoin(ctx, 1); CG.CGContextDrawPath(ctx, 3); return;
                 }
@@ -402,12 +405,14 @@ namespace System.Drawing
         public void DrawArc(Pen p, float x, float y, float w, float h, float start, float sweep) { var gp = new GraphicsPath(); gp.AddArc(x, y, w, h, start, sweep); DrawPath(p, gp); }
         public void FillPath(Brush b, GraphicsPath gp) { Begin(); PathOf(gp); DoFill(b, gp.FillMode == FillMode.Alternate); End(); }
         public void DrawPath(Pen p, GraphicsPath gp) { Begin(); PathOf(gp); SetPen(p); CG.CGContextStrokePath(c); End(); }
-        public SizeF MeasureString(string s, Font f, PointF o, StringFormat sf) { float w = 0, h = 0; foreach (var ln in s.Split('\n')) { var z = CGText.Measure(ln, f, Outline); w = Math.Max(w, z.Width); h += z.Height; } return new SizeF(w, h); }
+        // 量宽度和画字要用同一个判断，不然靠左的字会对不齐。平时的缩放都是整齐的数（1、1.5、2……）
+        bool Live { get { return Outline || Math.Abs(m[1]) + Math.Abs(m[2]) > 1e-4 || Math.Abs(m[0] - m[3]) > 1e-4 || Math.Abs(m[0] * 64 - Math.Round(m[0] * 64)) > .02; } }
+        public SizeF MeasureString(string s, Font f, PointF o, StringFormat sf) { float w = 0, h = 0; foreach (var ln in s.Split('\n')) { var z = CGText.Measure(ln, f, Live); w = Math.Max(w, z.Width); h += z.Height; } return new SizeF(w, h); }
         public void DrawString(string s, Font f, Brush b, float x, float y, StringFormat sf)
         {
             Ck(x, y); var lines = s.Split('\n'); var all = MeasureString(s, f, PointF.Empty, sf);
             float yy = y - (sf.LineAlignment == StringAlignment.Center ? all.Height / 2 : (sf.LineAlignment == StringAlignment.Far ? all.Height : 0));
-            bool live = Outline || Math.Abs(m[1]) + Math.Abs(m[2]) > 1e-4 || Math.Abs(m[0] - m[3]) > 1e-4 || Math.Abs(m[0] * 64 - Math.Round(m[0] * 64)) > .02;      // 平时的缩放都是整齐的数（1、1.5、2……）
+            bool live = Live;
             foreach (var ln in lines)
             {
                 var z = CGText.Measure(ln, f, live); float xx = x - (sf.Alignment == StringAlignment.Center ? z.Width / 2 : (sf.Alignment == StringAlignment.Far ? z.Width : 0));

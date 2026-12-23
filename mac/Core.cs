@@ -19,7 +19,7 @@ namespace CnyDesk
     [StructLayout(LayoutKind.Sequential)] public struct TickOut { public int WantsMouse, Divider, Lo, SoundOn; }
 
     // 要 Swift 去做的事。编号和 Shell.swift 里的 Ask 一一对应
-    public enum Ask { Shown = 1, DesktopOnly, AutoHide, StartupSet, StartupGet, WallpaperOn, WallpaperOff, Help, Quit, ScreensChanged, ScreenCount, InDock }
+    public enum Ask { Shown = 1, DesktopOnly, AutoHide, StartupSet, StartupGet, WallpaperOn, WallpaperOff, Help, Quit, ScreensChanged, ScreenCount, InDock, Card, CardSave }
 
     class MacHost : IHost
     {
@@ -32,26 +32,27 @@ namespace CnyDesk
         public bool Shown { get { return shown; } set { if (shown == value) return; shown = value; if (!value) Sim.DropHeld(); Go(Ask.Shown, value ? 1 : 0); Changed(); } }
         public bool DesktopOnly { get { return desktopOnly; } set { if (desktopOnly == value) return; desktopOnly = value; Go(Ask.DesktopOnly, value ? 1 : 0); } }
         public bool AutoHide { get { return autoHide; } set { if (autoHide == value) return; autoHide = value; Go(Ask.AutoHide, value ? 1 : 0); } }
-        public bool InDock { get { return inDock; } set { if (inDock == value) return; inDock = value; Go(Ask.InDock, value ? 1 : 0); if (!value) UI.Say("以后点屏幕右上角的小灯笼打开"); } }
+        public bool InDock { get { return inDock; } set { if (inDock == value) return; inDock = value; Go(Ask.InDock, value ? 1 : 0); if (!value) UI.Say(Lang.T("以后点屏幕右上角的小灯笼打开", "Use the little lantern in the menu bar")); } }
         public bool LowPower { get { return lowPower; } set { lowPower = value; } }
         public bool AutoBattery { get { return autoBattery; } set { autoBattery = value; } }
-        public bool Startup { get { return startup; } set { int r = Go(Ask.StartupSet, value ? 1 : 0); startup = Go(Ask.StartupGet, 0) == 1; if (r == 2) UI.Say("要在系统设置的“登录项”里允许一下"); else if (r != 1) UI.Say("没改成"); } }
+        public bool Startup { get { return startup; } set { int r = Go(Ask.StartupSet, value ? 1 : 0); startup = Go(Ask.StartupGet, 0) == 1; if (r == 2) UI.Say(Lang.T("要在系统设置的“登录项”里允许一下", "Allow it in System Settings → Login Items")); else if (r != 1) UI.Say(Lang.T("没改成", "That didn’t work")); } }
         public int Volume { get { return volume; } set { volume = Math.Max(0, Math.Min(3, value)); Bridge.Mix.Volume = volume == 1 ? .28f : (volume == 2 ? .55f : .95f); if (volume == 0) Bridge.Mix.Clear(); else if (!Loading) { Bridge.Mix.Play(4); Bridge.SoundOn = true; } } }
         public bool Loading;
 
-        public string[] Screens { get { var o = new string[Scr.Length]; for (int i = 0; i < o.Length; i++) o[i] = o.Length > 3 ? (i + 1).ToString() : "屏幕 " + (i + 1) + (Scr[i].Main == 1 && o.Length > 1 ? "（主）" : ""); return o; } }
+        public string[] Screens { get { var o = new string[Scr.Length]; for (int i = 0; i < o.Length; i++) o[i] = o.Length > 3 ? (i + 1).ToString() : Lang.T("屏幕 ", "Display ") + (i + 1) + (Scr[i].Main == 1 && o.Length > 1 ? Lang.T("（主）", " (main)") : ""); return o; } }
         bool AnyOn() { foreach (var s in Scr) if (!Off.Contains(s.Id)) return true; return false; }
         public bool ScreenOn(int i) { if (i < 0 || i >= Scr.Length) return false; return AnyOn() ? !Off.Contains(Scr[i].Id) : Scr[i].Main == 1; }
         public void SetScreen(int i, bool on)
         {
             if (i < 0 || i >= Scr.Length) return; var want = new bool[Scr.Length]; int n = 0; for (int j = 0; j < want.Length; j++) { want[j] = j == i ? on : ScreenOn(j); if (want[j]) n++; }
-            if (n == 0) { UI.Say("至少要留一块屏幕"); return; } for (int j = 0; j < want.Length; j++) if (want[j]) Off.Remove(Scr[j].Id); else Off.Add(Scr[j].Id); Go(Ask.ScreensChanged, 0);
+            if (n == 0) { UI.Say(Lang.T("至少要留一块屏幕", "Keep at least one display on")); return; } for (int j = 0; j < want.Length; j++) if (want[j]) Off.Remove(Scr[j].Id); else Off.Add(Scr[j].Id); Go(Ask.ScreensChanged, 0);
         }
         public void Changed() { Save(); }
-        public void SetWallpaper() { UI.Say(Go(Ask.WallpaperOn, 0) == 1 ? "换好了" : "没换成"); }
-        public void RestoreWallpaper() { int r = Go(Ask.WallpaperOff, 0); UI.Say(r == 1 ? "换回来了" : (r == 2 ? "现在用的就是你自己的壁纸" : "原来那张图找不到了，没有动")); }
+        public void SetWallpaper() { UI.Say(Go(Ask.WallpaperOn, 0) == 1 ? Lang.T("换好了", "Done") : Lang.T("没换成", "That didn’t work")); }
+        public void RestoreWallpaper() { int r = Go(Ask.WallpaperOff, 0); UI.Say(r == 1 ? Lang.T("换回来了", "Your wallpaper is back") : (r == 2 ? Lang.T("现在用的就是你自己的壁纸", "You’re already using your own") : Lang.T("原来那张图找不到了，没有动", "Can’t find your old picture, so nothing changed"))); }
         public void Help() { Go(Ask.Help, 0); }
         public void Quit() { Go(Ask.Quit, 0); }
+        public void Card() { Go(Ask.Card, 0); }
 
         // ---- 设置：~/Library/Application Support/CnyDesk/settings.ini，格式和 Windows 版一样 ----
         string FilePath { get { return Path.Combine(Dir, "settings.ini"); } }
@@ -112,7 +113,7 @@ namespace CnyDesk
     {
         static readonly Sim sim = new Sim(); static readonly MacHost host = new MacHost(); static readonly Dictionary<int, Board> boards = new Dictionary<int, Board>();
         public static readonly Mixer Mix = new Mixer(); public static bool SoundOn;
-        static double lastMs; static int logged; static bool low; static int div0 = 1; static readonly Pace pace = new Pace();
+        static double lastMs; static int logged; static bool low; static int div0 = 1; static readonly Pace pace = new Pace(true);
 
         public static void Log(Exception ex)
         {
@@ -181,7 +182,7 @@ namespace CnyDesk
                 sim.MouseBusy = !sim.Holding && (i->Buttons & 1) != 0; sim.UpdateHeld(cur, ms); o->WantsMouse = sim.WantsMouse(cur) ? 1 : 0;
                 sim.Step(dt);
                 if (sim.Sounds.Count > 0) { if (host.Volume > 0) { foreach (int id in sim.Sounds) Mix.Play(id); SoundOn = true; } sim.Sounds.Clear(); }
-                if (sim.SaveWanted) { sim.SaveWanted = false; host.Save(); }
+                if (sim.SaveWanted) { sim.SaveWanted = false; host.Save(); } if (sim.CardWanted) { sim.CardWanted = false; host.Card(); }
                 div0 = div = low || pace.Cap ? 2 : 1; sim.Cap = (low ? 1200 : 2600) - (pace.Lite ? 700 : 0); Draw.Lite = low || pace.Lite;
                 o->Divider = div; o->Lo = pace.Lo ? 1 : 0; o->SoundOn = SoundOn ? 1 : 0; SoundOn = false;
             }
@@ -237,12 +238,41 @@ namespace CnyDesk
         public static int PanelMove(float x, float y) { try { return host.UI.Move(x, y) ? 1 : 0; } catch { return 0; } }
         public static void PanelLeave() { host.UI.Hot = ""; }
         public static void PanelDown(float x, float y) { try { host.UI.Press(x, y); } catch (Exception ex) { Log(ex); } }
-        public static void PanelUp(float x, float y) { try { host.UI.Release(x, y); } catch (Exception ex) { Log(ex); host.UI.Say("出了点错，已经记下来了"); } }
+        public static void PanelUp(float x, float y) { try { host.UI.Release(x, y); } catch (Exception ex) { Log(ex); host.UI.Say(Lang.T("出了点错，已经记下来了", "Something went wrong. It’s in the log")); } }
         // 三个春联输入框的位置；返回 1 = 正在显示
         public static unsafe int PanelEdits(float* r) { for (int i = 0; i < 3; i++) { var q = host.UI.Edits[i]; r[i * 4] = q.X; r[i * 4 + 1] = q.Y; r[i * 4 + 2] = q.Width; r[i * 4 + 3] = q.Height; } return host.UI.EditsOn ? 1 : 0; }
         public static void SetCouplet(int i, IntPtr s) { sim.MyCouplet[i] = (Marshal.PtrToStringUTF8(s) ?? "").Trim(); }
         // 0 1 2 = 自己写的三行；3 4 5 = 没写时用的默认那三行（输入框里的灰字提示）
         public static unsafe int GetCouplet(int i, byte* o, int n) { var b = Encoding.UTF8.GetBytes((i < 3 ? sim.MyCouplet[i] : sim.Preset(0)[i - 3]) ?? ""); int m = Math.Min(n - 1, b.Length); for (int j = 0; j < m; j++) o[j] = b[j]; o[m] = 0; return m; }
+
+        // ---- 贺年图的窗口 ----
+        static CardUI card;
+        // room = 屏幕放得下多高；out：窗口宽、高、输入框 x y w h（都是设计单位）
+        public static unsafe int CardOpen(float room, float k, float* o)
+        {
+            try { card = new CardUI(sim); card.Save = delegate { host.Go(Ask.CardSave, 0); }; card.Fit(room, k); o[0] = card.FullW; o[1] = card.FullH; o[2] = 30; o[3] = 20 + card.IH + 14; o[4] = card.FullW - 40 - 96 - 20; o[5] = 34; return 1; }
+            catch (Exception ex) { Log(ex); card = null; return 0; }
+        }
+        public static void CardClose() { card = null; Forget(910, 914); }
+        public static unsafe void CardPaint(int slot, IntPtr bits, int w, int h, float k, float sec, int dark)
+        {
+            if (card == null) return;
+            try
+            {
+                var u = card; u.Dark = dark == 1; u.Tick(sec); var b = Get(slot, bits, w, h, k, 0, 0); b.G.ResetTransform(); b.G.ResetClip(); var at = u.PicAt;
+                Draw.PaintCard(b.G, u, k, delegate { for (int y = 0; y < u.SH && at.Y + y < h; y++) Marshal.Copy(u.Small, y * u.SW, bits + ((at.Y + y) * w + at.X) * 4, Math.Min(u.SW, w - at.X)); });
+            }
+            catch (Exception ex) { Log(ex); }
+        }
+        public static int CardMove(float x, float y) { return card != null && card.Move(x, y) ? 1 : 0; }
+        public static void CardLeave() { if (card != null) card.Hot = ""; }
+        public static void CardDown(float x, float y) { if (card != null) card.Press(x, y); }
+        public static void CardUp(float x, float y) { try { if (card != null) card.Release(x, y); } catch (Exception ex) { Log(ex); } }
+        public static void CardText(IntPtr s) { try { if (card != null) card.Words = Marshal.PtrToStringUTF8(s) ?? ""; } catch (Exception ex) { Log(ex); } }
+        // 0 = 没写时用的那句（灰字提示） 1 = 存的时候默认叫什么
+        public static unsafe int CardName(int i, byte* o, int n) { var b = Encoding.UTF8.GetBytes(i == 0 ? GreetCard.Default : GreetCard.FileName); int m = Math.Min(n - 1, b.Length); for (int j = 0; j < m; j++) o[j] = b[j]; o[m] = 0; return m; }
+        public static void CardPixels(IntPtr bits) { if (card != null) Marshal.Copy(card.Card.Out, 0, bits, card.Card.Out.Length); }
+        public static void CardSaved(int ok) { if (card != null) card.Saved(ok == 1); }
 
         // ---- 壁纸、图标、菜单里的“放一场烟花” ----
         public static void Wallpaper(IntPtr bits, int w, int h) { try { using (var b = new Bitmap(w, h, w * 4, PixelFormat.Format32bppPArgb, bits)) using (var g = Graphics.FromImage(b)) Draw.Night(g, w, h); } catch (Exception ex) { Log(ex); } }
