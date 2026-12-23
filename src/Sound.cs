@@ -5,15 +5,15 @@ namespace CnyDesk
 {
     public static class Synth
     {
-        public const int Rate = 22050, Count = 9;
-        // 0 咻 1 嘭 2 啪 3 鞭炮 4 咩 5 钟 6 金币 7 吼 8 鼓
-        static readonly float[] Loud = { .13f, .62f, .38f, .34f, .30f, .34f, .20f, .46f, .55f };
+        public const int Rate = 22050, Count = 10;
+        // 0 咻 1 嘭 2 啪 3 鞭炮 4 咩 5 钟 6 金币 7 吼 8 鼓 9 喷花（嘶嘶的火花声）
+        static readonly float[] Loud = { .13f, .62f, .38f, .34f, .30f, .34f, .20f, .46f, .55f, .10f };
         static readonly float[][] made = new float[Count][];
         public static float[] Get(int id) { if (made[id] == null) made[id] = Make(id); return made[id]; }
 
         static float[] Make(int id)
         {
-            float[] secs = { .75f, 1.7f, .16f, .10f, .85f, 3.0f, .55f, 1.15f, .5f }; int n = (int)(secs[id] * Rate); var b = new float[n]; var r = new Random(100 + id); double ph = 0, ph2 = 0, lp = 0, lp2 = 0, hp = 0;
+            float[] secs = { .75f, 1.7f, .16f, .10f, .85f, 3.0f, .55f, 1.15f, .5f, .8f }; int n = (int)(secs[id] * Rate); var b = new float[n]; var r = new Random(100 + id); double ph = 0, ph2 = 0, lp = 0, lp2 = 0, hp = 0;
             for (int i = 0; i < n; i++)
             {
                 double t = i / (double)Rate, k = i / (double)n, w = r.NextDouble() * 2 - 1, v = 0;
@@ -37,6 +37,7 @@ namespace CnyDesk
                             double f = 118 + 34 * Math.Sin(Math.PI * k) - 40 * k + 5 * Math.Sin(t * 6.2832 * 24); ph += f / Rate; ph2 += f * .5 / Rate; double a = 0; for (int h = 1; h <= 10; h++) { double q = f * h; a += Math.Sin(ph * 6.2832 * h) * (Math.Exp(-Math.Pow((q - (380 + 260 * Math.Sin(Math.PI * k))) / 210, 2)) + .2 / h); }
                             lp += (w - lp) * .12; v = (a * .5 + Math.Sin(ph2 * 6.2832) * .25 + lp * .7) * Math.Pow(Math.Sin(Math.PI * Math.Pow(k, .7)), .8); break;
                         }
+                    case 9: lp += (w - lp) * .5; hp += (lp - hp) * .12; v = ((lp - hp) * .8 + (r.NextDouble() < .02 ? w * 1.2 : 0)) * Math.Sin(Math.PI * k) * (.8 + .2 * Math.Sin(t * 6.2832 * 13)); break;
                     case 8: ph += (62 + 88 * Math.Exp(-t * 30)) / Rate; lp += (w - lp) * .3; v = Math.Sin(ph * 6.2832) * Math.Exp(-t * 9) + lp * .5 * Math.Exp(-t * 55); break;
                 }
                 b[i] = (float)v;

@@ -26,7 +26,7 @@ namespace CnyDesk
     // 烟花筒。State: 0 被抱着 1 放在地上 2 引线在烧 3 正在发射 4 放完了 5 哑火 6 从手里掉下来
     public class Tube
     {
-        public float X, Y, VY, T, Kick, Fade = 1, ShotT; public int State, Shots, Kind, Color; public Pet Owner; public bool Dud, ByUser;
+        public float X, Y, VY, T, Kick, Fade = 1, ShotT, Wait; public int State, Shots, Kind, Color; public Pet Owner; public bool Dud, ByUser, Stay;      // Stay = 推车送来的，一直留在地上等人点
         public const float FuseLen = 1.7f;
     }
 
@@ -59,7 +59,7 @@ namespace CnyDesk
         public readonly List<Puff> Puffs = new List<Puff>();
         public readonly List<Tube> Tubes = new List<Tube>();
         public readonly List<Cracker> Crackers = new List<Cracker>();
-        public readonly List<int> Sounds = new List<int>();     // 这一帧要响的声音：0 咻 1 嘭 2 啪 3 鞭炮 4 咩 5 钟 6 金币 7 吼 8 鼓
+        public readonly List<int> Sounds = new List<int>();     // 这一帧要响的声音：0 咻 1 嘭 2 啪 3 鞭炮 4 咩 5 钟 6 金币 7 吼 8 鼓 9 喷花
         public bool Dim = true;                // 大场面时把屏幕压暗一点
         public float DimNow, DimWant;
         public int BurstCount;                 // 统计：一共炸了多少朵
@@ -288,7 +288,7 @@ namespace CnyDesk
                     if (t.T < 3 && R01() < 0.05f * dt) AddPuff(t.X, t.Y - 30 * S * PetK, 5 * S, 0.25f);
                     if (t.T > 7) t.Fade -= sec * 1.5f;
                 }
-                else if ((t.State == 1 || t.State == 5) && t.T > 45 && !SceneUses(t)) t.Fade -= sec;     // 没人管的自己收走
+                else if ((t.State == 1 || t.State == 5) && t.T > 45 && !t.Stay && !SceneUses(t)) t.Fade -= sec;     // 没人管的自己收走
                 if (t.Fade <= 0) Tubes.RemoveAt(i);
             }
         }

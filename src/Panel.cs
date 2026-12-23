@@ -11,6 +11,7 @@ namespace CnyDesk
 {
     class ControlForm : Form, IHost
     {
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, string l);
         readonly App app; readonly Overlay ov; readonly PanelUI ui; readonly MiniScene mini; readonly Bitmap banner; GCHandle pin; readonly float k; readonly Timer timer = new Timer(); readonly TextBox[] edits = new TextBox[3]; int beat; bool dirtySave; float saveIn;
 
         public ControlForm(App app, Icon icon)
@@ -24,7 +25,8 @@ namespace CnyDesk
             for (int i = 0; i < 3; i++)
             {
                 int q = i; var t = new TextBox(); t.BorderStyle = BorderStyle.None; t.MaxLength = i == 2 ? 6 : 11; t.Font = new Font("Microsoft YaHei UI", 13.5f * k, FontStyle.Regular, GraphicsUnit.Pixel); t.Visible = false; t.Text = ov.Sim.MyCouplet[i]; t.ImeMode = ImeMode.NoControl;
-                t.TextChanged += delegate { ov.Sim.MyCouplet[q] = t.Text.Trim(); dirtySave = true; saveIn = .8f; }; edits[i] = t; Controls.Add(t);
+                t.TextChanged += delegate { ov.Sim.MyCouplet[q] = t.Text.Trim(); dirtySave = true; saveIn = .8f; }; t.HandleCreated += delegate { SendMessage(t.Handle, 0x1501, (IntPtr)1, ov.Sim.Preset(0)[q]); };      // 灰字提示：没写就用这一句
+                edits[i] = t; Controls.Add(t);
             }
             timer.Interval = 33; timer.Tick += delegate { Beat(); }; timer.Start(); SyncState();
         }

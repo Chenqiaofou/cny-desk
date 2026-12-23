@@ -9,7 +9,7 @@ namespace CnyDesk
     public enum Act
     {
         None, Think, Pull, Carry, Put, Hold, Light, Poke, Ears, LookUp, Clap, Cheer, Bow, Peek, Shake, Laugh, Throw, Pick, Sparkler, Sit, Eat, Wave, Refuse,
-        Roar, Sneak, Freeze, Pole, Point, Sad, Sleep, Flinch, Sweep, Crack, Give, Proud, Cough, Lantern, Reach, Boom, Hang
+        Roar, Sneak, Freeze, Pole, Point, Sad, Sleep, Flinch, Sweep, Crack, Give, Proud, Cough, Lantern, Reach, Boom, Hang, Push, Lift
     }
     public enum Prop { None, Tube, Incense, Sparkler, Popper, Packet, Pole, Seeds, Broom, Dumpling, Lantern, Money, Ingot, Sky }
 
@@ -166,7 +166,7 @@ namespace CnyDesk
         public void EndScenes()
         {
             foreach (var s in Scenes.ToArray()) Finish(s);
-            Scenes.Clear(); Guests.Clear(); Tubes.Clear(); Crackers.RemoveAll(c => c.Pole != null);
+            Scenes.Clear(); Guests.Clear(); Tubes.RemoveAll(t => !t.Stay || t.State != 1); TheCart = null; Crackers.RemoveAll(c => c.Pole != null);
         }
         public void EndScene(string name) { foreach (var s in Scenes.ToArray()) if (s.Name == name) Finish(s); Scenes.RemoveAll(s => s.Over); }
         float Sec = 1f / 60;      // 这一帧有多长（秒）：剧情里自己数时间都用它，30 帧和 60 帧才一样快
@@ -281,6 +281,7 @@ namespace CnyDesk
                 if (SegD2(a.X, a.Y, e.X, e.Y, b.X, b.Y) < 15 * 15 * S * S) { PopAt(b.X, b.Y, 1); LightCracker(c); return true; }    // 砸中挂着的鞭炮：点着了
             }
             foreach (var t in Tubes) if (t.State == 1 && D2(b.X, b.Y, t.X, t.Y - 18 * S) < 20 * 20 * S * S) { PopAt(b.X, b.Y, 1); LightTube(t); return true; }
+            foreach (var t in Toys) if (t.State == 1 && D2(b.X, b.Y, t.X, t.Y - 14 * S) < 18 * 18 * S * S) { PopAt(b.X, b.Y, 1); LightToy(t); return true; }
             return false;
         }
 
@@ -495,6 +496,8 @@ namespace CnyDesk
                 case Act.Reach: o.FX = 1.3f; o.FY = -.25f; o.BX = .5f; o.BY = .1f; o.Lean = .14f; break;
                 case Act.Proud: o.FX = .85f; o.FY = .5f; o.BX = -.85f; o.BY = .5f; o.Lean = -.09f; o.HeadTilt = -.1f; break;
                 case Act.Cough: { float b = Bump(t % .8f, 0, .35f); o.FX = .38f; o.FY = -.4f; o.BX = -.2f; o.BY = .5f; o.Lean = .06f + .22f * b; o.HeadTilt = .16f * b; break; }
+                case Act.Push: o.FX = 1.12f; o.FY = .05f; o.BX = .82f; o.BY = .16f; o.Lean = .17f + .03f * w * amp; o.HeadTilt = -.1f; break;      // 推车
+                case Act.Lift: { float k = Smooth(t / .3f); o.FX = 1.12f; o.FY = .05f - .8f * k; o.BX = .82f; o.BY = .16f - .75f * k; o.Lean = .17f - .1f * k; o.HeadTilt = -.12f; break; }      // 把车把往上一掀
                 case Act.Hang: o.FX = .75f; o.FY = -1.05f; o.BX = -.2f; o.BY = -1.05f; o.LookY = -.5f; break;
                 case Act.Boom: o.FX = .75f; o.FY = .1f; o.BX = -.75f; o.BY = .1f; o.Lean = -.04f; break;      // 被熏黑，愣在原地
             }

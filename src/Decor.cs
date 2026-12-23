@@ -44,9 +44,13 @@ namespace CnyDesk
         // 现在贴的是哪一副。横批里的“羊年大吉”每年自动换生肖
         public string[] CurCouplet()
         {
-            if (CoupletId == 3 && (MyCouplet[0].Length > 0 || MyCouplet[1].Length > 0 || MyCouplet[2].Length > 0)) return MyCouplet;
-            var c = Couplets[Math.Max(0, Math.Min(2, CoupletId))];
-            if (CoupletId == 0) { int y = Clock.Year < 2000 ? 2027 : Lunar.NextNewYear(Clock).Year; if (Lunar.Offset(Clock) >= 0 && Lunar.Offset(Clock) < 60) y = Clock.Year; return new[] { c[0], c[1], Lunar.Animal(y) + "年大吉" }; }
+            if (CoupletId != 3) return Preset(CoupletId);
+            var d = Preset(0); for (int i = 0; i < 3; i++) if (!string.IsNullOrWhiteSpace(MyCouplet[i])) d[i] = MyCouplet[i]; return d;      // 自己写：哪一行没写，那一行就用默认的（输入框里灰字提示的那句）
+        }
+        public string[] Preset(int id)
+        {
+            var c = Couplets[Math.Max(0, Math.Min(2, id))];
+            if (id == 0) { int y = Clock.Year < 2000 ? 2027 : Lunar.NextNewYear(Clock).Year; if (Lunar.Offset(Clock) >= 0 && Lunar.Offset(Clock) < 60) y = Clock.Year; return new[] { c[0], c[1], Lunar.Animal(y) + "年大吉" }; }
             return c;
         }
 

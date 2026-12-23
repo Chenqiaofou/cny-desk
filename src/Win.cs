@@ -726,6 +726,7 @@ namespace CnyDesk
                         case "pets": if (isNum) s.PetLevel = Math.Max(0, Math.Min(3, n)); break;
                         case "petsize": if (isNum) s.PetSize = Math.Max(0, Math.Min(2, n)); break;
                         case "busy": if (isNum) s.Busy = Math.Max(0, Math.Min(2, n)); break;
+                        case "goods": if (isNum) s.Stock = Math.Max(0, Math.Min(3, n)); break;
                         case "aunt": s.AuntOn = b; break;
                         case "nianfed": if (isNum) s.NianFed = Math.Max(0, n); break;
                         case "niantame": s.NianTame = b; break;
@@ -757,7 +758,7 @@ namespace CnyDesk
                 put("lanterns", s.Lanterns); put("winlanterns", s.WinLanterns); put("couplet", s.CoupletOn); sb.AppendLine("coupletid=" + s.CoupletId);
                 for (int i = 0; i < 3; i++) sb.AppendLine("my" + (i + 1) + "=" + (s.MyCouplet[i] ?? "").Replace("\r", "").Replace("\n", ""));
                 put("fu", s.FuOn); put("cracker", s.CrackerOn); put("table", s.ShowTable); put("countdown", s.Countdown); put("scraps", s.Scraps); put("snow", s.Snow);
-                sb.AppendLine("pets=" + s.PetLevel); sb.AppendLine("petsize=" + s.PetSize); sb.AppendLine("busy=" + s.Busy); put("aunt", s.AuntOn);
+                sb.AppendLine("pets=" + s.PetLevel); sb.AppendLine("petsize=" + s.PetSize); sb.AppendLine("busy=" + s.Busy); sb.AppendLine("goods=" + s.Stock); put("aunt", s.AuntOn);
                 sb.AppendLine("nianfed=" + s.NianFed); put("niantame", s.NianTame); sb.AppendLine("midnight=" + s.MidnightYear); sb.AppendLine("volume=" + o.Volume);
                 sb.AppendLine("low=" + (o.LowPower ? 1 : 0));
                 sb.AppendLine("battery=" + (o.AutoBattery ? 1 : 0));
@@ -1080,7 +1081,7 @@ namespace CnyDesk
         {
             MessageBox.Show(
                 "不用管它，小人自己会过年。想动手的话：\n\n" +
-                "• 放烟花：小孩隔几分钟自己放一筒。地上有没点着的，点一下引线就着\n" +
+                "• 地上的烟花：小羊推着小车送来，散在地上。喷花、窜天猴、二踢脚、地老鼠、大盘鞭炮、烟花筒，点哪个放哪个\n" +
                 "• 鞭炮：窗口边上挂着一串，点一下就响。碎红会落在窗口顶上，拖一下窗口就抖下来\n" +
                 "• 摔炮：饭桌旁边的小红盒，按住拖出来一颗，甩出去就响。砸到小人，他会扔回来\n" +
                 "• 小人：可以拎起来，从高处松手会撑开油纸伞飘下来。点一下会跟你拜年\n" +

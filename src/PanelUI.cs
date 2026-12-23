@@ -13,6 +13,9 @@ namespace CnyDesk
         bool Shown { get; set; } bool DesktopOnly { get; set; } bool AutoHide { get; set; } bool LowPower { get; set; } bool AutoBattery { get; set; } bool Startup { get; set; }
         int Volume { get; set; }      // 0 关 1 小 2 中 3 大
         string[] Screens { get; } bool ScreenOn(int i); void SetScreen(int i, bool on);
+#if MAC
+        bool InDock { get; set; }
+#endif
         void Changed(); void SetWallpaper(); void RestoreWallpaper(); void Help(); void Quit();
     }
 
@@ -135,15 +138,18 @@ namespace CnyDesk
             Seg("page", 16, y, W - 32, new[] { "来热闹", "布置", "其他" }, u.Page, v => u.Page = v); y += 40;
             if (u.Page == 0)
             {
-                Head("马上来一段", y + 6); y += 20; float tw = (W - 32 - 20) / 3f, th = 92; const string busy = "正忙着呢，等一下下";
+                Head("马上来一段", y + 6); y += 20; float tw = (W - 32 - 24) / 4f, th = 92; const string busy = "正忙着呢，等一下下";
                 Tile("t0", "放烟花", 16, y, tw, th, delegate { TubeArt(0, 0, 1.25f, 0, true, 0, 1); for (int i = 0; i < 9; i++) { double a = i * .7 + u.T * .4; float r = 13 + (i % 3) * 3.5f; Star((float)Math.Cos(a) * r, -48 + (float)Math.Sin(a) * r * .6f, 2.6f - i % 3 * .5f, .4f, 4, (float)a, Bh(new[] { 0xFFB02E, 0xFF5F5F, 0x5FA8FF }[i % 3])); } }, delegate { u.Run(delegate { s.StartShow(false); return true; }, "抬头看！", busy); });
-                Tile("t1", "年兽来了", 16 + tw + 10, y, tw, th, delegate { PetIcon(0, 3, Act.None, Prop.None, .7f); }, delegate { u.Run(s.StartNian, "看屏幕左下角……", s.Pets.Count == 0 ? "得有小人才行，先把小伙伴打开" : busy); });
-                Tile("t2", "请财神", 16 + (tw + 10) * 2, y, tw, th, delegate { g.TranslateTransform(0, -3); PetIcon(1, 4, Act.Bow, Prop.None, .68f); }, delegate { u.Run(s.StartCaishen, "财神从右边来了", "财神已经在路上了"); }); y += th + 10;
-                Tile("t3", "叫舞狮", 16, y, tw, th, delegate { PetIcon(2, 8, Act.None, Prop.None, .66f); }, delegate { u.Run(s.StartLion, "咚咚锵！", busy); });
-                Tile("t4", "奶奶扫地", 16 + tw + 10, y, tw, th, delegate { PetIcon(3, 7, Act.None, Prop.Broom, .88f); }, delegate { u.Run(s.StartSweep, "奶奶来了", busy); });
-                Tile("t5", "重看零点", 16 + (tw + 10) * 2, y, tw, th, delegate { float a = u.T * .8f; Ell(Bh(0xD8262E), 0, -29, 24, 24); Ell(Bh(0xFFF4DC), 0, -29, 20, 20); for (int i = 0; i < 12; i++) { double q = i * Math.PI / 6; Ell(Bh(i % 3 == 0 ? 0xD8262E : 0xD9B98A), (float)Math.Cos(q) * 16.5f, -29 + (float)Math.Sin(q) * 16.5f, i % 3 == 0 ? 1.7f : 1.1f, i % 3 == 0 ? 1.7f : 1.1f); } Line(P(H(0x3A2A36), 2.6f), 0, -29, (float)Math.Sin(-.12) * 9, -29 - 9.5f); Line(P(H(0x3A2A36), 1.9f), 0, -29, 0, -43); Ell(Bh(0xD8262E), 0, -29, 2.4f, 2.4f); }, delegate { u.Run(delegate { s.StartMidnight(); return true; }, "新年快乐！", busy); }); y += th + 14;
-                Card(16, y, W - 32, 124); TextL("小伙伴", 13.5f, false, H(cText), 30, y + 24); Seg("lv", 116, y + 10, W - 32 - 114, new[] { "不要", "少", "正常", "多" }, s.PetLevel, v => { s.PetLevel = v; s.SyncPets(); });
-                TextL("个头", 13.5f, false, H(cText), 30, y + 62); Seg("sz", 116, y + 48, W - 32 - 114, new[] { "小", "正常", "大" }, s.PetSize, v => { s.PetSize = v; s.SyncPets(); }); TextL("多久来一次", 13.5f, false, H(cText), 30, y + 100); Seg("busy", 116, y + 86, W - 32 - 114, new[] { "安静", "正常", "热闹" }, s.Busy, v => s.Busy = v); y += 124;
+                Tile("t6", "推车送货", 16 + tw + 8, y, tw, th, delegate { CartIcon(u.T); }, delegate { u.Run(s.StartCart, "推车从左边来了", s.GoodsLeft() > 6 ? "地上还有好多，先放几个吧" : busy); });
+                Tile("t1", "年兽来了", 16 + (tw + 8) * 2, y, tw, th, delegate { PetIcon(0, 3, Act.None, Prop.None, .62f); }, delegate { u.Run(s.StartNian, "看屏幕左下角……", s.Pets.Count == 0 ? "得有小人才行，先把小伙伴打开" : busy); });
+                Tile("t2", "请财神", 16 + (tw + 8) * 3, y, tw, th, delegate { g.TranslateTransform(6, -3); PetIcon(1, 4, Act.Bow, Prop.None, .58f); }, delegate { u.Run(s.StartCaishen, "财神从右边来了", "财神已经在路上了"); }); y += th + 8;
+                Tile("t3", "叫舞狮", 16, y, tw, th, delegate { PetIcon(2, 8, Act.None, Prop.None, .6f); }, delegate { u.Run(s.StartLion, "咚咚锵！", busy); });
+                Tile("t4", "奶奶扫地", 16 + tw + 8, y, tw, th, delegate { PetIcon(3, 7, Act.None, Prop.Broom, .88f); }, delegate { u.Run(s.StartSweep, "奶奶来了", busy); });
+                Tile("t5", "重看零点", 16 + (tw + 8) * 2, y, tw, th, delegate { float a = u.T * .8f; Ell(Bh(0xD8262E), 0, -29, 24, 24); Ell(Bh(0xFFF4DC), 0, -29, 20, 20); for (int i = 0; i < 12; i++) { double q = i * Math.PI / 6; Ell(Bh(i % 3 == 0 ? 0xD8262E : 0xD9B98A), (float)Math.Cos(q) * 16.5f, -29 + (float)Math.Sin(q) * 16.5f, i % 3 == 0 ? 1.7f : 1.1f, i % 3 == 0 ? 1.7f : 1.1f); } Line(P(H(0x3A2A36), 2.6f), 0, -29, (float)Math.Sin(-.12) * 9, -29 - 9.5f); Line(P(H(0x3A2A36), 1.9f), 0, -29, 0, -43); Ell(Bh(0xD8262E), 0, -29, 2.4f, 2.4f); }, delegate { u.Run(delegate { s.StartMidnight(); return true; }, "新年快乐！", busy); });
+                Tile("t7", "开饭啦", 16 + (tw + 8) * 3, y, tw, th, delegate { float hop = (float)Math.Abs(Math.Sin(u.T * 2.4f)) * 2; Oval(Bh(0xF6F1EA), Out(0xD8CFC4, 1.6f), 0, -13, 26, 8); Oval(Bh(0xE4DBD0), null, 0, -14, 19, 5); DumplingArt(-11, -19, 1.05f, -.1f); DumplingArt(11, -19, 1.05f, .1f); DumplingArt(0, -16, 1.05f, 0); DumplingArt(0, -28 - hop, 1.05f, 0); for (int i = -1; i <= 1; i++) { float q = (float)Math.Sin(u.T * 3 + i) * 1.6f; Curve(P(HA(cSub, .55f), 1.6f), i * 9 + q, -40, i * 9 - q, -45, i * 9 + q, -50); } }, delegate { u.Run(s.StartEat, "开饭啦，去饭桌看看", s.ShowTable ? busy : "先在“布置”里把饭桌打开"); }); y += th + 12;
+                Card(16, y, W - 32, 162); TextL("小伙伴", 13.5f, false, H(cText), 30, y + 24); Seg("lv", 116, y + 10, W - 32 - 114, new[] { "不要", "少", "正常", "多" }, s.PetLevel, v => { s.PetLevel = v; s.SyncPets(); });
+                TextL("个头", 13.5f, false, H(cText), 30, y + 62); Seg("sz", 116, y + 48, W - 32 - 114, new[] { "小", "正常", "大" }, s.PetSize, v => { s.PetSize = v; s.SyncPets(); }); TextL("多久来一次", 13.5f, false, H(cText), 30, y + 100); Seg("busy", 116, y + 86, W - 32 - 114, new[] { "安静", "正常", "热闹" }, s.Busy, v => s.Busy = v);
+                TextL("地上的烟花", 13.5f, false, H(cText), 30, y + 138); Seg("goods", 116, y + 124, W - 32 - 114, new[] { "不要", "少", "正常", "多" }, s.Stock, v => s.SetStock(v)); y += 162;
             }
             else if (u.Page == 1)
             {
@@ -161,7 +167,12 @@ namespace CnyDesk
                 var scr = h.Screens; Card(16, y, W - 32, 48); TextL("声音", 13.5f, false, H(cText), 30, y + 24); Seg("vol", 116, y + 10, W - 32 - 114, new[] { "关", "小", "中", "大" }, h.Volume, v => h.Volume = v); y += 58;
                 Card(16, y, W - 32, 48 + 48); TextL("显示位置", 13.5f, false, H(cText), 30, y + 24); Seg("pos", 116, y + 10, W - 32 - 114, new[] { "窗口上面", "只在桌面上" }, h.DesktopOnly ? 1 : 0, v => h.DesktopOnly = v == 1); Switch("ah", "看全屏视频、打游戏时自动藏起来", null, 16, y + 48, W - 32, 44, h.AutoHide, v => h.AutoHide = v); y += 106;
                 if (scr.Length > 1) { Card(16, y, W - 32, 48); TextL("显示屏幕", 13.5f, false, H(cText), 30, y + 24); float bw = (W - 32 - 114) / (float)scr.Length; for (int i = 0; i < scr.Length; i++) { int q = i; bool on = h.ScreenOn(i); Btn("sc" + i, scr[i], 116 + bw * i, y + 10, bw - 6, 28, on, delegate { h.SetScreen(q, !on); h.Changed(); }); } y += 58; }
-                Card(16, y, W - 32, 40 * 4 + 8); y += 4; Switch("o0", "大姨来串门", null, 16, y, W - 32, 40, s.AuntOn, v => { s.AuntOn = v; if (!v) s.EndScene("大姨"); }); y += 40; Switch("o1", "用电池时自动省电", null, 16, y, W - 32, 40, h.AutoBattery, v => h.AutoBattery = v); y += 40; Switch("o2", "一直省电（30 帧、烟花少一点）", null, 16, y, W - 32, 40, h.LowPower, v => h.LowPower = v); y += 40; Switch("o3", "开机自动启动", null, 16, y, W - 32, 40, h.Startup, v => h.Startup = v); y += 56;
+                Card(16, y, W - 32, 40 * 4 + 8); y += 4; Switch("o0", "大姨来串门", null, 16, y, W - 32, 40, s.AuntOn, v => { s.AuntOn = v; if (!v) s.EndScene("大姨"); }); y += 40; Switch("o1", "用电池时自动省电", null, 16, y, W - 32, 40, h.AutoBattery, v => h.AutoBattery = v); y += 40; Switch("o2", "一直省电（30 帧、烟花少一点）", null, 16, y, W - 32, 40, h.LowPower, v => h.LowPower = v); y += 40;
+#if MAC
+                Switch("o3", "开机自动启动", null, 16, y, (W - 32) / 2f, 40, h.Startup, v => h.Startup = v); Switch("o4", "显示在程序坞", null, 16 + (W - 32) / 2f, y, (W - 32) / 2f, 40, h.InDock, v => h.InDock = v); y += 56;
+#else
+                Switch("o3", "开机自动启动", null, 16, y, W - 32, 40, h.Startup, v => h.Startup = v); y += 56;
+#endif
                 Btn("help", "怎么玩", 16, y, (W - 42) * .5f, 34, false, h.Help); Btn("quit", "退出程序", 26 + (W - 42) * .5f, y, (W - 42) * .5f, 34, false, h.Quit);
             }
             if (u.TipT > 0) { float a = Math.Min(1, u.TipT * 3); var f = F(13, true, false); float tw2 = TextW(u.Tip, f) + 32; Rounded(B(HA(u.Dark ? 0x636366 : 0x1D1D1F, .94f * a)), null, W / 2f - tw2 / 2, HH - 46, tw2, 32, 16); Text(u.Tip, f, HA(0xFFFFFF, a), W / 2f, HH - 30); }

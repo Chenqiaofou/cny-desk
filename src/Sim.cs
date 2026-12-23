@@ -277,7 +277,7 @@ namespace CnyDesk
             if (Bits.Count >= MaxBits) return null;
             var b = new Bit(); b.Kind = kind; b.X = x; b.Y = y; b.VX = vx; b.VY = vy;
             b.Rot = R01() * 6.28f; b.VR = RR(-0.22f, 0.22f); b.Ph = R01() * 6.28f; b.Life = 60;
-            b.R = kind == 1 ? RR(1.0f, 2.6f) * S : (kind == 3 ? RR(3.2f, 4.6f) * S : (kind == 4 ? RR(1.6f, 3.4f) * S : RR(1.6f, 2.9f) * S));
+            b.R = kind == 1 ? RR(0.7f, 1.5f) * S : (kind == 3 ? RR(3.2f, 4.6f) * S : (kind == 4 ? RR(1.6f, 3.4f) * S : RR(1.6f, 2.9f) * S));
             b.Fall = (kind == 1 ? RR(0.7f, 1.3f) : (kind == 3 ? 9f : (kind == 4 ? RR(1.2f, 2f) : RR(1.5f, 2.8f)))) * S;
             b.Color = Rnd.Next(12); b.Slow = kind == 1;
             Bits.Add(b);
@@ -385,7 +385,7 @@ namespace CnyDesk
             // 小雪：只飘，不堆
             if (Snow)
             {
-                int want = Math.Min(260, (int)(VS.Width * (long)VS.Height / (S * S) / 16000)), have = 0;
+                int want = Math.Min(180, (int)(VS.Width * (long)VS.Height / (S * S) / 22000)), have = 0;
                 foreach (var b in Bits) if (b.Kind == 1) have++;
                 for (int k = 0; have < want && k < 2; k++, have++) AddBit(1, VS.Left + R01() * VS.Width, VS.Top - RR(2, 40) * S, 0, 1f * S);
             }
@@ -523,6 +523,7 @@ namespace CnyDesk
                 var g = Packets[i]; if (g.State >= 2) continue;
                 if (Math.Abs(p.X - g.X) < Math.Max(13 * S, g.W * 0.75f) && Math.Abs(p.Y - g.Y) < Math.Max(13 * S, g.H * 0.7f)) return g;
             }
+            var toy = ToyAt(p); if (toy != null) return toy; if (CartHit(p)) return CartTok;
             foreach (var t in Tubes) if ((t.State == 1 || t.State == 5) && Math.Abs(p.X - t.X) < 15 * S && p.Y < t.Y + 2 * S && p.Y > t.Y - 42 * S) return t;
             foreach (var c in Crackers) if (c.State == 0 && c.Vis && c.HitFuse(p, S)) return c;
             if (FuHit(p)) return FuTok;
@@ -536,8 +537,8 @@ namespace CnyDesk
             if (held != null) return true;
             var o = HitObject(p);
             if (o == null) return false;
-            // 桌子挡在正在用的窗口上时不抢点击（比如最大化窗口的右下角）
-            bool fixedThing = o == TableTok || o == DumplingTok || o == PopperBoxTok;
+            // 桌子、地上的烟花挡在正在用的窗口上时不抢点击（比如最大化窗口的底边）
+            bool fixedThing = o == TableTok || o == DumplingTok || o == PopperBoxTok || o is Toy || (o is Tube && ((Tube)o).Stay);
             return !(fixedThing && !ActiveRect.IsEmpty && ActiveRect.Contains((int)p.X, (int)p.Y));
         }
 
@@ -560,6 +561,8 @@ namespace CnyDesk
             }
             if (pk != null) { OpenPacket(pk, null); return; }
             if (tube != null) { LightTube(tube); return; }
+            if (o is Toy) { LightToy((Toy)o); return; }
+            if (o == CartTok) { if (TheCart != null) { TheCart.HopV = 3 * ToyU; TheCart.Hop = Math.Max(TheCart.Hop, .01f); } return; }      // 点车：颠一下
             if (cr != null) { LightCracker(cr); return; }
             if (o == FuTok) { TapFu(); return; }
             if (o is Lantern) { TapRiddle((Lantern)o); return; }
@@ -670,6 +673,7 @@ namespace CnyDesk
             StepDecor(dt);
             StepPets(dt);
             StepPackets(dt);
+            StepGoods(dt);
             StepFest(dt);
             StepFx(dt);
             bool fwd = ((int)(T * 60) & 1) == 0;

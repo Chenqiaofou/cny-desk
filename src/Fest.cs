@@ -269,7 +269,7 @@ namespace CnyDesk
         public bool StartNian()
         {
             if (BigOn || MainGround == null || Pets.Count == 0 || Guests.Exists(g => g.Kind == 3)) return false;
-            EndScene("放烟花"); EndScene("吃年夜饭");
+            EndScene("放烟花"); EndScene("吃年夜饭"); EndScene("送年货"); EndScene("点着玩");
             var sc = Begin("年兽来了", true); sc.It = NianRun(sc); return true;
         }
         void FedNian(Pet n)
@@ -568,7 +568,7 @@ namespace CnyDesk
         {
             StartShow(true); LanternBoost = 1; Sound(5); int y = Clock.Year; if (Clock > Lunar.NewYear(y).AddDays(60)) y++;
             BigText1 = "新年快乐"; BigText2 = Lunar.Animal(y) + "年大吉"; BigTextT = 0; BigTextLife = 9;
-            foreach (var c in Crackers) if (c.State == 0 && c.Vis) LightCracker(c);
+            foreach (var c in Crackers) if (c.State == 0 && c.Vis) LightCracker(c); LightAllGoods(9);
             // 小人从各处跑过来，排成一排
             var row = Pets.FindAll(p => p.State != 2); foreach (var p in row) Join(sc, p); var g = MainGround.Rect; float mid = g.Left + g.Width * .5f, gap = 62 * S * PetK;
             row.Sort(delegate(Pet a, Pet b) { return a.X.CompareTo(b.X); });
@@ -626,15 +626,19 @@ namespace CnyDesk
                 if (Countdown) { var ts = TimeSpan.FromSeconds(Math.Ceiling(left)); CountText = (ts.TotalHours >= 24 ? "24" : ts.Hours.ToString("00")) + ":" + ts.Minutes.ToString("00") + ":" + ts.Seconds.ToString("00"); }
                 if (left <= 10 && left > 0) { num = (int)Math.Ceiling(left); CountPhase = 1 - (float)(left - Math.Floor(left)); if (CountPhase >= 1) CountPhase = 0; }
             }
-            if (num != CountNum) { if (num > 0) { Sound(5); if (num == 10) { EndScene("放烟花"); EndScene("年兽来了"); EndScene("大姨"); EndScene("吃年夜饭"); } foreach (var p in Pets) if (p.State == 1 && p.Scene == null) { p.HopV = 2 * p.U; p.HopY = .01f; p.HappyT = 1.2f; } } CountNum = num; }
+            if (num != CountNum) { if (num > 0) { Sound(5); if (num == 10) { EndScene("放烟花"); EndScene("送年货"); EndScene("点着玩"); EndScene("年兽来了"); EndScene("大姨"); EndScene("吃年夜饭"); } foreach (var p in Pets) if (p.State == 1 && p.Scene == null) { p.HopV = 2 * p.U; p.HopY = .01f; p.HappyT = 1.2f; } } CountNum = num; }
             countBig += ((num > 0 ? 1 : 0) - countBig) * 0.1f * dt; if (countBig < .01f) countBig = 0;
             var ty = Lunar.NewYear(Clock.Year);
             if (Clock >= ty && Clock < ty.AddHours(1) && MidnightYear != Clock.Year) { MidnightYear = Clock.Year; SaveWanted = true; StartMidnight(); return; }     // 错过一小时以内也补放
 
             if (!AutoScenes || num > 0 || (left < 60 && left > 0)) return;
             // 平时：各种小剧情轮着来，大的一次只来一个
-            tFire -= sec; tNian -= sec; tCai -= sec; tAunt -= sec; tLion -= sec; tSweep -= sec; tEat -= sec; tSheep -= sec; if (BigOn) return;
-            float k = BusyK; bool night = Clock.Hour >= 1 && Clock.Hour < 5;
+            tFire -= sec; tNian -= sec; tCai -= sec; tAunt -= sec; tLion -= sec; tSweep -= sec; tEat -= sec; tSheep -= sec; tPlay -= sec; float k = BusyK; int have = GoodsLeft(), want = WantGoods();
+            if (want == 0 || have * 3 > want) tCart = Math.Max(tCart, 9 * k); else tCart -= sec;      // 地上快放完了，过一会儿推车再来
+            if (BigOn || SceneOn("送年货")) return;
+            if (tCart <= 0) { if (SceneOn("放烟花") || SceneOn("大姨") || SceneOn("扫地") || SceneOn("数羊") || SceneOn("点着玩")) tCart = 1.5f; else tCart = StartCart() ? RR(12, 26) * k : 5; return; }
+            if (tPlay <= 0) { tPlay = have >= 2 && !SceneOn("放烟花") && !SceneOn("点着玩") && StartPlayToy() ? RR(50, 110) * k : 8; }
+            bool night = Clock.Hour >= 1 && Clock.Hour < 5;
             if (tFire <= 0) { tFire = StartFireworkScene(false) ? RR(120, 240) * k : 6; }
             else if (tNian <= 0 && !SceneOn("放烟花") && !SceneOn("大姨") && !SceneOn("数羊") && !SceneOn("扫地")) { tNian = !NianTame && StartNian() ? RR(900, 1500) * k : 60; }
             else if (tCai <= 0) { tCai = StartCaishen() ? (DayOff == 4 ? RR(100, 180) : RR(480, 840)) * k : 20; }

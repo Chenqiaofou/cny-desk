@@ -109,6 +109,7 @@ namespace CnyDesk
             if (s.ShowTable && s.MainGround != null) DrawTable();
             if (!float.IsNaN(s.FenceX) && s.FenceA > 0) DrawFence();
             foreach (var tb in s.Tubes) if (tb.State != 0 && Vis(tb.X, tb.Y - 20 * S, 60 * S)) DrawTube(tb);
+            DrawToys(); DrawCart();
             foreach (var k in s.Packets) if (Vis(k.X, k.Y, 40 * S)) DrawPacket(k);
             foreach (var p in s.Guests) DrawPet(p, s);
             foreach (var p in s.Pets) if (!p.Behind && p.State != 2 && p.Scene == null) DrawPet(p, s);
