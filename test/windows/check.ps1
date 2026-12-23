@@ -23,6 +23,11 @@ public static class W {
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
   [DllImport("user32.dll")] public static extern int GetWindowLongW(IntPtr h, int i);
   public struct Pt { public int X, Y; }
+  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Pt p);
+  [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint f);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int b, uint f);
+  public static bool On(IntPtr h, int x, int y) { var p = new Pt(); p.X = x; p.Y = y; return GetAncestor(WindowFromPoint(p), 2) == h; }
   [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out R r);
   [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref Pt p);
   public static int[] Client(IntPtr h) { R r; GetClientRect(h, out r); var p = new Pt(); ClientToScreen(h, ref p); return new[] { p.X, p.Y, r.Rt, r.B }; }
@@ -76,15 +81,27 @@ if ($panel) {
   [W]::MoveWindow($panel.H, $wa.Right - $panel.W, 0, $panel.W, $panel.B, $true) | Out-Null; Start-Sleep 1
   [W]::SetForegroundWindow($panel.H) | Out-Null; $cl = [W]::Client($panel.H); $k = $cl[2] / 440.0; Say "     里面 $($cl -join ',')  放大 $k"
   $names = '放烟花', '推车送货', '年兽来了', '请财神', '叫舞狮', '奶奶扫地', '重看零点', '开饭啦'
-  foreach ($i in 1, 0, 7, 2, 4, 6) {
-    $x = $cl[0] + [int]((64 + 104 * ($i % 4)) * $k); $y = $cl[1] + [int]((320 + 100 * [math]::Floor($i / 4)) * $k); Click $x $y; [W]::SetCursorPos(420, 300) | Out-Null
+  foreach ($i in 0, 7, 2, 3, 4, 5, 6, 1) {
+    $x = $cl[0] + [int]((64 + 104 * ($i % 4)) * $k); $y = $cl[1] + [int]((320 + 100 * [math]::Floor($i / 4)) * $k)
+    if (-not [W]::On($panel.H, $x, $y)) { Say "     $($names[$i]) 被别的窗口挡住了，先关掉再点"; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1; [W]::SetWindowPos($panel.H, [IntPtr](-1), 0, 0, 0, 0, 3) | Out-Null; Start-Sleep 1 }
+    Check "点得到$($names[$i])" ([W]::On($panel.H, $x, $y)); Click $x $y; [W]::SetCursorPos(420, 300) | Out-Null
     Start-Sleep 5; Shot "$($names[$i])-5秒"; Start-Sleep 6; Shot "$($names[$i])-11秒"; Start-Sleep 12; ErrLog $names[$i]; if (-not (App)) { Check "点了$($names[$i])以后还在跑" $false; break }
   }
 }
 
+Say '== 改设置、桌面图标'
+function Goods { $q = Get-ChildItem "$env:APPDATA\CnyDesk" -File -ErrorAction SilentlyContinue | Where-Object Name -notmatch 'log|tmp' | ForEach-Object { Get-Content $_.FullName } | Where-Object { $_ -match '^goods=' } | Select-Object -First 1; "$q" }
+if ($panel) {
+  $x = $cl[0] + [int](373 * $k); $y = $cl[1] + [int](612 * $k); Check '「地上的烟花」那行点得到' ([W]::On($panel.H, $x, $y)); Click $x $y; Start-Sleep 3; Shot '烟花改成多'; Check '设置存下来了' ((Goods) -eq 'goods=3') (Goods)
+  [W]::PostMessageW($panel.H, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; Start-Sleep 2      # 点右上角的叉
+  $open = { @(Wins | Where-Object { $_.Vis -and $_.Title -match '除夕' -and $_.W -gt 300 -and $_.W -lt 900 }).Count -gt 0 }
+  Check '关掉控制窗口后程序还在' ((App) -and -not (& $open)); $lnk = "$desk\除夕桌面.lnk"
+  if (Test-Path -LiteralPath $lnk) { Start-Process -FilePath $lnk; Start-Sleep 5; Check '双击桌面图标能打开控制窗口' (& $open); Shot '双击桌面图标' }
+}
+
 Say '== 开一个记事本，看灯笼和春联'
 $np = Start-Process notepad -PassThru; Start-Sleep 4; $np = Get-Process notepad -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1
-if ($np) { [W]::MoveWindow($np.MainWindowHandle, 260, 170, 520, 380, $true) | Out-Null; [W]::SetForegroundWindow($np.MainWindowHandle) | Out-Null; if ($panel) { [W]::ShowWindow($panel.H, 6) | Out-Null }; Start-Sleep 6; Shot '记事本'; [W]::MoveWindow($np.MainWindowHandle, 330, 230, 520, 380, $true) | Out-Null; Start-Sleep 1; Shot '拖动记事本' }
+if ($np) { [W]::MoveWindow($np.MainWindowHandle, 260, 170, 520, 380, $true) | Out-Null; [W]::SetForegroundWindow($np.MainWindowHandle) | Out-Null; Wins | Where-Object { $_.Vis -and $_.Title -match '除夕' -and $_.W -gt 300 -and $_.W -lt 900 } | ForEach-Object { [W]::ShowWindow($_.H, 6) | Out-Null }; Start-Sleep 6; Shot '记事本'; [W]::MoveWindow($np.MainWindowHandle, 330, 230, 520, 380, $true) | Out-Null; Start-Sleep 1; Shot '拖动记事本' }
 
 Say '== 地上的烟花，逐个点'
 for ($x = 60; $x -lt 760; $x += 46) { Click $x ([System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Bottom - 9) }; Start-Sleep -Milliseconds 1500; Shot '地上点一遍'; Start-Sleep 3; Shot '地上点一遍-后'; ErrLog '点地上'
@@ -99,7 +116,7 @@ Say '== 占用（跑 60 秒）'
 $a = App; if ($a) { $c0 = $a.TotalProcessorTime.TotalSeconds; Start-Sleep 60; $a.Refresh(); $cpu = ($a.TotalProcessorTime.TotalSeconds - $c0) / 60 * 100; Say ("     CPU {0:0.0}%（一个核算 100%，这台有 {1} 个核） 内存 {2:0} MB  句柄 {3}" -f $cpu, [Environment]::ProcessorCount, ($a.PrivateMemorySize64 / 1MB), $a.HandleCount) }
 ErrLog '跑了一阵'
 Say '== 再装一遍（覆盖安装）'
-Remove-Item $res -ErrorAction SilentlyContinue; RunBat (Join-Path $top '一键安装.bat') '再装一遍' { Test-Path $res } 90; Check '覆盖安装成功' ((Test-Path $res) -and ((Get-Content $res) -match '^app=ok')); $cnt = @(Get-Process CnyDesk -ErrorAction SilentlyContinue).Count; Check '只有一个在跑' ($cnt -eq 1) "$cnt 个"
+Remove-Item $res -ErrorAction SilentlyContinue; RunBat (Join-Path $top '一键安装.bat') '再装一遍' { Test-Path $res } 90; Check '覆盖安装成功' ((Test-Path $res) -and ((Get-Content $res) -match '^app=ok')); $cnt = @(Get-Process CnyDesk -ErrorAction SilentlyContinue).Count; Check '只有一个在跑' ($cnt -eq 1) "$cnt 个"; Start-Sleep 3; Check '重装后设置还在' ((Goods) -eq 'goods=3') (Goods)
 
 Say '== 卸载'
 if ($np) { Stop-Process -Id $np.Id -Force -ErrorAction SilentlyContinue }
