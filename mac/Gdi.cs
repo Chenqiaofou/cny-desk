@@ -206,8 +206,10 @@ namespace System.Drawing
         [DllImport(CT)] static extern IntPtr CTFontCopyPostScriptName(IntPtr f);
         [DllImport(CF)] static extern bool CFStringGetCString(IntPtr s, byte[] b, long n, uint enc);
         static string PsName(IntPtr f) { IntPtr s = CTFontCopyPostScriptName(f); var b = new byte[128]; CFStringGetCString(s, b, b.Length, 0x08000100); CFRelease(s); int n = Array.IndexOf(b, (byte)0); return System.Text.Encoding.UTF8.GetString(b, 0, n < 0 ? 0 : n); }
+        public static Func<string, string, string> Fake;      // 测试用：假装是 Windows，画字之前先把字换掉（没有的字换成方框）
         static IntPtr Line(string s, Font f)
         {
+            if (Fake != null) s = Fake(s, f.Name);
             IntPtr cs = CFStringCreateWithCharacters(IntPtr.Zero, s, s.Length);
             IntPtr kFont = Marshal.ReadIntPtr(Sym(true, "kCTFontAttributeName")), kCtx = Marshal.ReadIntPtr(Sym(true, "kCTForegroundColorFromContextAttributeName")), yes = Marshal.ReadIntPtr(Sym(false, "kCFBooleanTrue"));
             IntPtr d = CFDictionaryCreate(IntPtr.Zero, new[] { kFont, kCtx }, new[] { f.CT, yes }, 2, Sym(false, "kCFTypeDictionaryKeyCallBacks"), Sym(false, "kCFTypeDictionaryValueCallBacks"));
@@ -423,3 +425,5 @@ namespace System.Drawing
         }
     }
 }
+
+namespace CnyDesk { public static partial class Draw { static partial void LikeDesk(System.Drawing.Graphics paper, System.Drawing.Graphics desk) { paper.Outline = desk.Outline; } } }

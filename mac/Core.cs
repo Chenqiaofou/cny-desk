@@ -287,7 +287,7 @@ namespace CnyDesk
         {
             try
             {
-                switch (what) { case 1: sim.StartShow(false); return 1; case 2: return sim.StartNian() ? 1 : 0; case 3: return sim.StartCaishen() ? 1 : 0; case 4: return sim.StartLion() ? 1 : 0; case 5: return sim.StartSweep() ? 1 : 0; case 6: sim.StartMidnight(); return 1; case 7: return sim.StartEat() ? 1 : 0; case 8: return sim.StartSheep() ? 1 : 0; case 9: return sim.StartAunt() ? 1 : 0; case 10: return sim.StartFireworkScene(true) ? 1 : 0; case 11: return sim.StartCart() ? 1 : 0; case 12: return sim.StartPlayToy() ? 1 : 0; }
+                switch (what) { case 20: sim.AutoScenes = false; sim.SetStock(0); return 1; case 1: sim.StartShow(false); return 1; case 2: return sim.StartNian() ? 1 : 0; case 3: return sim.StartCaishen() ? 1 : 0; case 4: return sim.StartLion() ? 1 : 0; case 5: return sim.StartSweep() ? 1 : 0; case 6: sim.StartMidnight(); return 1; case 7: return sim.StartEat() ? 1 : 0; case 8: return sim.StartSheep() ? 1 : 0; case 9: return sim.StartAunt() ? 1 : 0; case 10: return sim.StartFireworkScene(true) ? 1 : 0; case 11: return sim.StartCart() ? 1 : 0; case 12: return sim.StartPlayToy() ? 1 : 0; }
             }
             catch (Exception ex) { Log(ex); }
             return 0;
