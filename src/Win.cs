@@ -191,10 +191,10 @@ namespace CnyDesk
         readonly List<WinInfo> wins = new List<WinInfo>();
         long lastTick, lastWinScan, lastHiddenPoll; double lastFrameMs; int frame;
         // 流畅度自动调节：量每帧画图+上屏花多久（毫秒，平滑过的）
-        double renderMs; int liteVotes, capVotes; bool capFps, autoLite;
+        readonly Pace pace = new Pace(false); bool wasLite, wasCap;
         bool paused, clickThrough = true, displayDirty;
         public bool LowPower, AutoBattery = true; bool onBattery;
-        public int Volume; public Action OnSave;      // 音量：0 关（默认）1 小 2 中 3 大
+        public int Volume; public Action OnSave, OnCard;      // 音量：0 关（默认）1 小 2 中 3 大
         // 设置：哪些屏幕不显示 / 全屏时自动藏 / 只下在桌面上（被窗口挡住） / 启动时是否隐藏
         public readonly HashSet<string> OffScreens = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public bool AutoHideFull = true, DesktopOnly, StartPaused;
@@ -532,11 +532,12 @@ namespace CnyDesk
             Sim.Step(dt);
             if (Sim.Sounds.Count > 0) { if (Volume > 0) foreach (int id in Sim.Sounds) Speaker.Play(id); Sim.Sounds.Clear(); }
             if (Sim.SaveWanted) { Sim.SaveWanted = false; if (OnSave != null) OnSave(); }
+            if (Sim.CardWanted) { Sim.CardWanted = false; if (OnCard != null) OnCard(); }
 
             // 稳定 60 帧；省电（或电脑实在画不过来）时稳定 30 帧
             bool low = LowPower || (AutoBattery && onBattery);
-            frames.Divider = (low || capFps) ? 2 : 1;
-            Sim.Cap = (low ? 1200 : 2600) - (autoLite ? 700 : 0); Draw.Lite = low || autoLite;      // 用电池或画不过来：烟花的火星减半
+            frames.Divider = (low || pace.Cap) ? 2 : 1;
+            Sim.Cap = (low ? 1200 : 2600) - (pace.Lite ? 700 : 0); Draw.Lite = low || pace.Lite;      // 用电池或画不过来：烟花的火星减半
 
             long r0 = clock.ElapsedTicks;
             foreach (var sf in surfaces)
@@ -545,20 +546,9 @@ namespace CnyDesk
                 bool dm = sf.Dimmed, moved = Draw.Render(sf.G, sf.Cv, Sim, sf.Marks, ref dm); sf.Dimmed = dm;
                 if (moved) sf.Present();
             }
-            double ms = (clock.ElapsedTicks - r0) * 1000.0 / Stopwatch.Frequency;
-            renderMs = renderMs <= 0 ? ms : renderMs * 0.9 + ms * 0.1;
-            AdjustQuality();
-        }
-
-        // 电脑画不过来时自动降级，画得过来再升回去（都要连续一阵子才变，不会来回跳）：
-        //  1. 一帧画图超过 9 毫秒（60 帧的预算是 16.7）：先少画柔光、烟花火星减少
-        //  2. 还超过 14 毫秒：改成稳定 30 帧（比 40~50 帧忽快忽慢看着顺）
-        void AdjustQuality()
-        {
-            if (!autoLite) { if (renderMs > 9) { if (++liteVotes > 30) { autoLite = true; liteVotes = 0; FsLog("画面太忙（每帧 " + renderMs.ToString("0.0") + " 毫秒）：少画一点光"); } } else liteVotes = 0; }
-            else { if (renderMs < 4) { if (++liteVotes > 600) { autoLite = false; liteVotes = 0; } } else liteVotes = 0; }
-            if (!capFps) { if (autoLite && renderMs > 14) { if (++capVotes > 30) { capFps = true; capVotes = 0; FsLog("还是画不过来（每帧 " + renderMs.ToString("0.0") + " 毫秒）：改成稳定 30 帧"); } } else capVotes = 0; }
-            else { if (renderMs < 6) { if (++capVotes > 600) { capFps = false; capVotes = 0; } } else capVotes = 0; }
+            pace.Took((clock.ElapsedTicks - r0) * 1000.0 / Stopwatch.Frequency, frames.Divider);      // 画不过来就降一级，闲下来再升回去，规则在 Pace.cs
+            if (pace.Lite != wasLite) { wasLite = pace.Lite; FsLog((wasLite ? "画面太忙：少画一点光" : "画得过来了：光恢复原样") + "（每帧 " + pace.Ms.ToString("0.0") + " 毫秒）"); }
+            if (pace.Cap != wasCap) { wasCap = pace.Cap; FsLog((wasCap ? "还是画不过来：改成稳定 30 帧" : "画得过来了：恢复 60 帧") + "（每帧 " + pace.Ms.ToString("0.0") + " 毫秒）"); }
         }
 
         public void SetPaused(bool p)
@@ -795,15 +785,29 @@ namespace CnyDesk
         }
         public static string BackupDir
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "除夕桌面-原壁纸备份"); }
+            get
+            {
+                // 中英文系统各用各的名字；已经有备份的（以前装的，或者换过系统语言），接着用那个
+                string pic = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), zh = Path.Combine(pic, "除夕桌面-原壁纸备份"), en = Path.Combine(pic, "CnyDesk original wallpaper");
+                if (File.Exists(Path.Combine(zh, InfoZh))) return zh; if (File.Exists(Path.Combine(en, InfoEn))) return en; return Lang.Zh ? zh : en;
+            }
         }
-        static string InfoFile { get { return Path.Combine(BackupDir, "备份信息.txt"); } }
+        const string InfoZh = "备份信息.txt", InfoEn = "backup info.txt";
+        static string InfoFile { get { string d = BackupDir; return Path.Combine(d, d.EndsWith("wallpaper") ? InfoEn : InfoZh); } }
 
         public static string Current()
         {
             var sb = new StringBuilder(520);
             Native.SystemParametersInfo(SPI_GET, (uint)sb.Capacity, sb, 0);
             return sb.ToString();
+        }
+        // 在“设置”里换过壁纸后，系统报的常常是它自己的缓存文件（Themes\TranscodedWallpaper），不是原图。
+        // 那个文件谁换壁纸谁就把它盖掉，所以：不能拿它当“原来的壁纸”去恢复；里面装的是不是我们的图，要看旁边记的来源
+        static bool IsCache(string path) { return path != null && (path.IndexOf(@"\Themes\TranscodedWallpaper", StringComparison.OrdinalIgnoreCase) >= 0 || path.IndexOf(@"\Themes\CachedFiles\", StringComparison.OrdinalIgnoreCase) >= 0); }
+        static bool CacheIsOurs()
+        {
+            try { using (var k = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop")) { var b = k == null ? null : k.GetValue("TranscodedImageCache") as byte[]; return b != null && Encoding.Unicode.GetString(b).IndexOf(@"\CnyDesk\chuxi.jpg", StringComparison.OrdinalIgnoreCase) >= 0; } }
+            catch { return false; }
         }
 
         static string RegGet(string name)
@@ -824,7 +828,7 @@ namespace CnyDesk
         static bool IsOurs(string path)
         {
             if (string.IsNullOrEmpty(path)) return false;
-            if (SamePath(path, Ours)) return true;
+            if (SamePath(path, Ours) || (IsCache(path) && CacheIsOurs())) return true;
             if (SamePath(path, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"CnyDesk\chuxi.jpg"))) return true;
             try
             {
@@ -838,8 +842,8 @@ namespace CnyDesk
             return false;
         }
 
-        // 备份“现在的”壁纸。现在已经是除夕壁纸就不动（保留上一次的备份）；
-        // 用户自己换过壁纸后再装，会备份新的那张
+        // 每次换上我们的壁纸之前都看一眼现在的：是我们的就不动（保留上一次的备份）；不是，就把它记成“原来的”。
+        // 这样换回去的总是用户最近自己选的那张
         public static void Backup()
         {
             string cur = Current();
@@ -853,7 +857,7 @@ namespace CnyDesk
                 if (File.Exists(src))
                 {
                     string ext = Path.GetExtension(src); if (string.IsNullOrEmpty(ext)) ext = ".jpg";
-                    copy = Path.Combine(BackupDir, "原来的壁纸" + ext);
+                    copy = Path.Combine(BackupDir, Lang.T("原来的壁纸", "original wallpaper") + ext);
                     if (!SamePath(src, copy)) File.Copy(src, copy, true);
                 }
             }
@@ -876,31 +880,30 @@ namespace CnyDesk
             return ok;
         }
 
-        // onlyIfOurs：只有现在还是除夕壁纸时才换回去（用户自己换过的就不动）
-        public static bool Restore(bool onlyIfOurs) { string why; return Restore(onlyIfOurs, out why); }
-
+        // 只有现在还是除夕壁纸时才换回去，用户自己换过的就不动。
         // 返回 false 时 why 说明原因；找不到原来的图片时不会乱改壁纸（清单 B06）
-        public static bool Restore(bool onlyIfOurs, out string why)
+        public static bool Restore() { string why; return Restore(out why); }
+        public static bool Restore(out string why)
         {
             why = "";
-            if (onlyIfOurs && !IsOurs(Current())) return true;           // 现在不是除夕壁纸：不用动
-            if (!File.Exists(InfoFile)) { why = "没有找到原壁纸的备份记录"; return false; }
+            if (!IsOurs(Current())) { why = Lang.T("现在用的就是你自己的壁纸", "You’re already using your own"); return true; }      // 现在不是除夕壁纸：不用动
+            if (!File.Exists(InfoFile)) { why = Lang.T("没有找到原壁纸的备份记录", "There is no record of your old wallpaper."); return false; }
             var lines = File.ReadAllLines(InfoFile, Encoding.UTF8);
-            if (lines.Length < 2) { why = "备份记录不完整"; return false; }
+            if (lines.Length < 2) { why = Lang.T("备份记录不完整", "The backup record is incomplete."); return false; }
             string orig = lines[0].Trim(), copy = lines[1].Trim();
             string style = lines.Length > 2 ? lines[2] : "", tile = lines.Length > 3 ? lines[3] : "";
             string use;
             if (orig == "") use = "";                                                  // 原来就是纯色背景
-            else if (File.Exists(orig) && !IsOurs(orig)) use = orig;
+            else if (!IsCache(orig) && File.Exists(orig) && !IsOurs(orig)) use = orig;
             else if (copy != "" && File.Exists(copy)) use = copy;
             else
             {
-                why = "原来的壁纸图片和备份都找不到了（可能被删掉或挪走了），壁纸先不动。可以在 Windows 设置里自己换一张。";
+                why = Lang.T("原来的壁纸图片和备份都找不到了（可能被删掉或挪走了），壁纸先不动。可以在 Windows 设置里自己换一张。", "Your old wallpaper and its backup are both gone (moved or deleted?), so nothing was changed. You can pick a new one in Windows Settings.");
                 return false;
             }
             if (style != "") RegSet("WallpaperStyle", style);
             if (tile != "") RegSet("TileWallpaper", tile);
-            if (!Native.SystemParametersInfo(SPI_SET, 0, use, SPIF)) { why = "Windows 没有接受换壁纸的请求"; return false; }
+            if (!Native.SystemParametersInfo(SPI_SET, 0, use, SPIF)) { why = Lang.T("Windows 没有接受换壁纸的请求", "Windows refused to change the wallpaper."); return false; }
             try { if (File.Exists(MarkFile)) File.Delete(MarkFile); } catch { }
             return true;
         }
@@ -932,7 +935,8 @@ namespace CnyDesk
     // 桌面快捷方式“除夕桌面”：双击打开控制窗口
     static class Shortcut
     {
-        static string LnkPath { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "除夕桌面.lnk"); } }
+        static string Lnk(bool zh) { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), zh ? "除夕桌面.lnk" : "CnyDesk.lnk"); }
+        static string LnkPath { get { return Lnk(Lang.Zh); } }
 
         // 直接用系统的快捷方式接口（带 W 的那套，认所有文字）。
         // WScript.Shell 会先把文件名转成系统编码：英文系统上“除夕桌面”变成 ????，存不下来
@@ -966,18 +970,20 @@ namespace CnyDesk
             try
             {
                 o = new ShellLink(); var l = (IShellLinkW)o;
-                l.SetPath(exe); l.SetWorkingDirectory(Path.GetDirectoryName(exe)); l.SetDescription("除夕桌面 控制窗口"); l.SetIconLocation(exe, 0);
+                l.SetPath(exe); l.SetWorkingDirectory(Path.GetDirectoryName(exe)); l.SetDescription(Lang.T("除夕桌面 控制窗口", "CnyDesk control window")); l.SetIconLocation(exe, 0);
                 ((System.Runtime.InteropServices.ComTypes.IPersistFile)o).Save(LnkPath, true);
             }
             catch (Exception ex) { Program.Log(ex); return false; }
             finally { if (o != null && Marshal.IsComObject(o)) Marshal.FinalReleaseComObject(o); }
-            return File.Exists(LnkPath);
+            if (!File.Exists(LnkPath)) return false;
+            try { if (File.Exists(Lnk(!Lang.Zh))) File.Delete(Lnk(!Lang.Zh)); } catch (Exception ex) { Program.Log(ex); }      // 以前装的是另一个名字：别留两个图标
+            return true;
         }
 
         public static bool Remove()
         {
-            try { if (File.Exists(LnkPath)) File.Delete(LnkPath); } catch (Exception ex) { Program.Log(ex); }
-            return !File.Exists(LnkPath);
+            foreach (bool zh in new[] { true, false }) try { if (File.Exists(Lnk(zh))) File.Delete(Lnk(zh)); } catch (Exception ex) { Program.Log(ex); }
+            return !File.Exists(Lnk(true)) && !File.Exists(Lnk(false));
         }
     }
 
@@ -987,13 +993,14 @@ namespace CnyDesk
         readonly NotifyIcon tray = new NotifyIcon();
         readonly Control invoker = new Control();
         readonly Icon icon;
-        ControlForm panel;
+        ControlForm panel; CardForm card;
         ToolStripMenuItem miShow;
         bool trayTipShown;
         public bool Exiting;
         public Overlay Overlay { get { return overlay; } }
         Sim S { get { return overlay.Sim; } }
 
+        public static string Name { get { return Lang.T("除夕桌面", "CnyDesk"); } }
         public void Save() { Settings.Save(S, overlay); }
 
         public App(bool welcome, bool showPanel, EventWaitHandle showEvent, EventWaitHandle quitEvent)
@@ -1001,25 +1008,25 @@ namespace CnyDesk
             invoker.CreateControl();
             var hnd = invoker.Handle;
             overlay = new Overlay();
-            Settings.Load(S, overlay); overlay.OnSave = Save;
+            Settings.Load(S, overlay); overlay.OnSave = Save; overlay.OnCard = OpenCard;
             if (welcome) overlay.StartPaused = false;
             overlay.Start();
 
             icon = MakeIcon();
             var menu = new ContextMenuStrip();
-            var open = new ToolStripMenuItem("打开控制窗口", null, (s, e) => ShowPanel());
+            var open = new ToolStripMenuItem(Lang.T("打开控制窗口", "Open control window"), null, (s, e) => ShowPanel());
             open.Font = new Font(open.Font, FontStyle.Bold);
             menu.Items.Add(open);
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("放一场烟花", null, (s, e) => { if (overlay.Paused) SetShown(true); S.StartShow(false); });
-            miShow = new ToolStripMenuItem("显示在桌面上"); miShow.Click += (s, e) => SetShown(overlay.Paused);
+            menu.Items.Add(Lang.T("放一场烟花", "Set off fireworks"), null, (s, e) => { if (overlay.Paused) SetShown(true); S.StartShow(false); });
+            miShow = new ToolStripMenuItem(Lang.T("显示在桌面上", "Show on my desktop")); miShow.Click += (s, e) => SetShown(overlay.Paused);
             menu.Items.Add(miShow);
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("退出", null, (s, e) => AskExit());
+            menu.Items.Add(Lang.T("退出", "Quit"), null, (s, e) => AskExit());
             menu.Opening += (s, e) => { miShow.Checked = !overlay.Paused; };
 
             tray.Icon = icon;
-            tray.Text = "除夕桌面（双击打开控制窗口）";
+            tray.Text = Lang.T("除夕桌面（双击打开控制窗口）", "CnyDesk (double-click to open)");
             tray.ContextMenuStrip = menu;
             tray.DoubleClick += (s, e) => ShowPanel();
             tray.Visible = true;
@@ -1039,7 +1046,7 @@ namespace CnyDesk
                 }, null, -1, true);
 
             if (showPanel) ShowPanel();
-            if (welcome) Balloon("装好啦，过年好！这个窗口可以调各种设置，关掉它会藏到右下角托盘里。");
+            if (welcome) Balloon(Lang.T("装好啦，过年好！这个窗口可以调各种设置，关掉它会藏到右下角托盘里。", "All set. Happy New Year! Change things in this window. When you close it, it stays in the tray at the bottom right."));
         }
 
         public void ShowPanel()
@@ -1062,7 +1069,21 @@ namespace CnyDesk
                 if (panel.WindowState == FormWindowState.Minimized) panel.WindowState = FormWindowState.Normal;
                 panel.KeepInside(); panel.Activate(); panel.BringToFront();
             }
-            catch (Exception ex) { Program.Log(ex); Balloon("控制窗口打不开，错误已记到 error.log。右键托盘图标还能用。"); }
+            catch (Exception ex) { Program.Log(ex); Balloon(Lang.T("控制窗口打不开，错误已记到 error.log。右键托盘图标还能用。", "The control window could not open. Details are in error.log. Right-clicking the tray icon still works.")); }
+            finally { if (oldCtx != IntPtr.Zero) try { Native.SetThreadDpiAwarenessContext(oldCtx); } catch { } }
+        }
+
+        // 贺年图
+        public void OpenCard()
+        {
+            if (Exiting) return;
+            IntPtr oldCtx = IntPtr.Zero; try { oldCtx = Native.SetThreadDpiAwarenessContext(new IntPtr(-2)); } catch { }
+            try
+            {
+                if (card == null || card.IsDisposed) { Icon fi = null; try { fi = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { } card = new CardForm(this, fi ?? icon); }
+                card.Show(); if (card.WindowState == FormWindowState.Minimized) card.WindowState = FormWindowState.Normal; card.Activate(); card.BringToFront();
+            }
+            catch (Exception ex) { Program.Log(ex); Balloon(Lang.T("贺年图打不开，错误已记到 error.log。", "The New Year card could not open. Details are in error.log.")); }
             finally { if (oldCtx != IntPtr.Zero) try { Native.SetThreadDpiAwarenessContext(oldCtx); } catch { } }
         }
 
@@ -1070,7 +1091,7 @@ namespace CnyDesk
         {
             if (trayTipShown) return;
             trayTipShown = true;
-            Balloon("还在过年哦。小灯笼图标在右下角托盘里，双击它就能再打开这个窗口。");
+            Balloon(Lang.T("还在过年哦。小灯笼图标在右下角托盘里，双击它就能再打开这个窗口。", "Still here! Double-click the little lantern in the tray (bottom right) to open this window again."));
         }
 
         public void SetShown(bool on)
@@ -1082,24 +1103,25 @@ namespace CnyDesk
         public void AskExit()
         {
             var r = MessageBox.Show(
-                "要退出除夕桌面吗？\n\n“是”：退出，并把壁纸换回原来的\n“否”：只退出，壁纸先留着\n\n（只想暂时藏起来，关掉控制窗口最上面的“显示在桌面上”就行，不用退出）",
-                "退出除夕桌面", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+                Lang.T("要退出除夕桌面吗？\n\n“是”：退出，并把壁纸换回原来的\n“否”：只退出，壁纸先留着\n\n（只想暂时藏起来，关掉控制窗口最上面的“显示在桌面上”就行，不用退出）",
+                    "Quit CnyDesk?\n\nYes: quit, and put your own wallpaper back\nNo: just quit, and keep the New Year wallpaper\n\n(Only want to hide it for a while? Turn off “Show on my desktop” at the top of the control window.)"),
+                Lang.T("退出除夕桌面", "Quit CnyDesk"), MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
             if (r == DialogResult.Cancel) return;
             if (r == DialogResult.Yes)
             {
                 string why = ""; bool ok = false;
-                try { ok = Wallpaper.Restore(true, out why); } catch (Exception ex) { Program.Log(ex); why = "出错了，详细信息记在 error.log"; }
-                if (!ok) MessageBox.Show("壁纸没有换回：" + why, "除夕桌面", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                try { ok = Wallpaper.Restore(out why); } catch (Exception ex) { Program.Log(ex); why = Lang.T("出错了，详细信息记在 error.log", "Something went wrong. Details are in error.log."); }
+                if (!ok) MessageBox.Show(Lang.T("壁纸没有换回：", "Your wallpaper was not put back. ") + why, Name, MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             ExitThread();
         }
 
         public static bool SafeRun(Func<bool> f) { try { return f(); } catch (Exception ex) { Program.Log(ex); return false; } }
-        public void Balloon(string text) { tray.ShowBalloonTip(3000, "除夕桌面", text, ToolTipIcon.None); }
+        public void Balloon(string text) { tray.ShowBalloonTip(3000, Name, text, ToolTipIcon.None); }
 
         public static void ShowHelp()
         {
-            MessageBox.Show(
+            MessageBox.Show(Lang.T(
                 "不用管它，小人自己会过年。想动手的话：\n\n" +
                 "• 地上的烟花：小羊推着小车送来，散在地上。喷花、窜天猴、二踢脚、地老鼠、大盘鞭炮、烟花筒，点哪个放哪个\n" +
                 "• 鞭炮：窗口边上挂着一串，点一下就响。碎红会落在窗口顶上，拖一下窗口就抖下来\n" +
@@ -1107,11 +1129,13 @@ namespace CnyDesk
                 "• 小人：可以拎起来，从高处松手会撑开油纸伞飘下来。点一下会跟你拜年\n" +
                 "• 年兽：想偷吃年夜饭。可以点鞭炮帮忙赶走，也可以点桌上的饺子喂它\n" +
                 "• 财神：路过会撒红包和元宝，点开有吉祥话\n" +
-                "• 灯笼会晃，福字能转，桌上的饺子能吃\n\n" +
+                "• 灯笼会晃，福字能转，桌上的饺子能吃\n" +
+                "• 想发给家里人：在“来热闹”最下面点“存一张贺年图”\n\n" +
                 "除夕那天屏幕角上有倒计时，零点全屏放烟花。错过了可以点“重看零点”。\n" +
                 "看全屏视频、打游戏时会自动藏起来。声音默认是关的，在“其他”里打开。\n\n" +
                 "关掉控制窗口不会退出，双击右下角托盘里的小灯笼可以再打开。",
-                "怎么玩", MessageBoxButtons.OK, MessageBoxIcon.None);
+                PanelUI.HelpEn + "Closing the control window doesn’t quit the app. Double-click the little lantern in the tray to open it again."),
+                Lang.T("怎么玩", "How to play"), MessageBoxButtons.OK, MessageBoxIcon.None);
         }
 
         protected override void ExitThreadCore()
@@ -1119,6 +1143,7 @@ namespace CnyDesk
             Exiting = true;
             Save();
             if (panel != null && !panel.IsDisposed) panel.Dispose();
+            if (card != null && !card.IsDisposed) card.Dispose();
             tray.Visible = false; tray.Dispose();
             overlay.Shutdown();
             base.ExitThreadCore();
@@ -1151,7 +1176,7 @@ namespace CnyDesk
             catch { }
         }
 
-        // 安装结果写给“一键安装.bat”看（先写临时文件再改名，脚本不会读到写了一半的）
+        // 安装结果写给“一键安装 Install.bat”看（先写临时文件再改名，脚本不会读到写了一半的）
         static void WriteInstallResult(List<string> lines)
         {
             try
@@ -1186,13 +1211,13 @@ namespace CnyDesk
             catch { try { Native.SetProcessDPIAware(); } catch { } }
 
             string a0 = args.Length > 0 ? args[0].ToLowerInvariant() : "";
-            if (a0 == "--restore-wallpaper") { try { Wallpaper.Restore(false); } catch (Exception ex) { Log(ex); } return 0; }
+            if (a0 == "--restore-wallpaper") { try { Wallpaper.Restore(); } catch (Exception ex) { Log(ex); } return 0; }
             if (a0 == "--quit") { QuitRunning(); return 0; }
             if (a0 == "--uninstall")
             {
                 // 返回码按位：1 壁纸没换回  2 开机自启没取消  4 桌面图标没删掉（卸载脚本据此如实提示）
                 int rc = 0;
-                try { string why; if (!Wallpaper.Restore(true, out why)) { rc |= 1; Log(new Exception("卸载时换回壁纸失败：" + why)); } }
+                try { string why; if (!Wallpaper.Restore(out why)) { rc |= 1; Log(new Exception("卸载时换回壁纸失败：" + why)); } }
                 catch (Exception ex) { Log(ex); rc |= 1; }
                 if (!Startup.Set(false)) rc |= 2;
                 if (!Shortcut.Remove()) rc |= 4;

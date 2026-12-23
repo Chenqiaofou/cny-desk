@@ -53,16 +53,21 @@ namespace CnyDesk
         static readonly Dictionary<string, Font> fonts = new Dictionary<string, Font>();
         static readonly StringFormat mid = MakeMid();
         static StringFormat MakeMid() { var f = new StringFormat(StringFormat.GenericTypographic); f.Alignment = StringAlignment.Center; f.LineAlignment = StringAlignment.Center; f.FormatFlags = StringFormatFlags.NoWrap; return f; }
-        static FontFamily uiFam, brushFam;
+        static FontFamily uiFam, brushFam, serifFam;
         static FontFamily Pick(params string[] names) { foreach (var n in names) try { return new FontFamily(n); } catch (ArgumentException) { } return new FontFamily("Arial"); }
         // brush = 毛笔字（楷体），用在春联、福字、大字上；否则用系统的雅黑
         static Font F(float px, bool bold, bool brush)
         {
             px = Math.Max(5, (float)Math.Round(px * 2) / 2); string key = (brush ? "b" : "u") + px + bold; Font f; if (fonts.TryGetValue(key, out f)) return f;
-            if (uiFam == null) { uiFam = Pick("Microsoft YaHei UI", "Microsoft YaHei", "SimHei"); brushFam = Pick("KaiTi", "STKaiti", "SimKai", "Microsoft YaHei UI"); }
+            if (uiFam == null) { uiFam = Lang.Zh ? Pick("Microsoft YaHei UI", "Microsoft YaHei", "SimHei") : Pick("Segoe UI", "Microsoft YaHei UI"); brushFam = Pick("KaiTi", "STKaiti", "SimKai", "Microsoft YaHei UI"); }
             if (fonts.Count > 160) fonts.Clear();
             f = new Font(brush ? brushFam : uiFam, px, bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel); fonts[key] = f; return f;
         }
+        // 英文的大标题：毛笔字体里的英文字母又细又散，换一个端正的衬线体
+        static Font Serif(float px) { px = Math.Max(5, (float)Math.Round(px * 2) / 2); string key = "s" + px; Font f; if (fonts.TryGetValue(key, out f)) return f; if (serifFam == null) serifFam = Pick("Georgia", "Times New Roman"); if (fonts.Count > 160) fonts.Clear(); f = new Font(serifFam, px, FontStyle.Bold, GraphicsUnit.Pixel); fonts[key] = f; return f; }
+        // 烫金大字：深红描边、橙色厚度、浅金字面
+        static void Gilded(string c, Font f, float z, float x, float y) { for (int k = 0; k < 8; k++) { double q = k * Math.PI / 4; Text(c, f, H(0xA8121E), x + (float)Math.Cos(q) * z * .045f, y + (float)Math.Sin(q) * z * .045f); } Text(c, f, H(0xE89A2A), x + z * .012f, y + z * .02f); Text(c, f, H(0xFFE9A6), x, y); }
+        static bool Latin(string s) { foreach (char c in s) if (c > 0x2E7F) return false; return true; }
         static void Text(string s, Font f, Color c, float x, float y) { g.DrawString(s, f, B(c), x, y, mid); }
         static float TextW(string s, Font f) { return g.MeasureString(s, f, PointF.Empty, mid).Width; }
 
@@ -130,7 +135,7 @@ namespace CnyDesk
 
             // 第三层：字
             if (s.CountText != null && s.CountNum < 0) DrawCount();
-            foreach (var b in s.Bubbles) DrawBubble(b);
+            foreach (var b in s.Bubbles) DrawBubble(b); if (s.CardT >= 0) DrawCardBtn();
             if (s.CountNum > 0) DrawBigNum(); if (s.BigTextT >= 0) DrawBigText();
             g.Restore(st); g = null; return had || full || t.Any();
         }
@@ -415,18 +420,18 @@ namespace CnyDesk
         }
         static void DrawBigText()
         {
-            Rectangle m = sim.Main; if (!Vis(m.Left + m.Width / 2, m.Top + m.Height / 2, m.Width / 2)) return; float t = sim.BigTextT, L = sim.BigTextLife, a = Math.Min(1, Math.Min(t * 1.4f, (L - t) * 1.1f)); if (a <= 0) return; float px = Math.Min(118 * S, m.Width * .095f), cx = m.Left + m.Width / 2f, cy = m.Top + m.Height * .47f;
+            Rectangle m = sim.Main; if (!Vis(m.Left + m.Width / 2, m.Top + m.Height / 2, m.Width / 2)) return; float t = sim.BigTextT, a = Math.Min(1, Math.Min(t * 1.4f, (sim.BigTextLife - t) * 1.1f)); if (a <= 0) return; float px = Math.Min(118 * S, m.Width * .095f), cx = m.Left + m.Width / 2f, cy = m.Top + m.Height * .47f;
             for (int row = 0; row < 2; row++)
             {
-                string s = row == 0 ? sim.BigText1 : sim.BigText2; float z = row == 0 ? px : px * .62f, w = z * (s.Length + .5f) * 1.06f, h = z * 1.5f; int r0 = row;
-                var sp = Baked("big" + row, s + z, w, h, delegate { float gap = z * 1.06f; for (int i = 0; i < s.Length; i++) { float x = w / 2 + (i - (s.Length - 1) / 2f) * gap, y = h / 2; string c = s[i].ToString(); var f = F(z, true, true); for (int k = 0; k < 8; k++) { double q = k * Math.PI / 4; Text(c, f, H(0xA8121E), x + (float)Math.Cos(q) * z * .045f, y + (float)Math.Sin(q) * z * .045f); } Text(c, f, H(0xE89A2A), x + z * .012f, y + z * .02f); Text(c, f, H(0xFFE9A6), x, y); } });
-                float a2 = Sim.Clamp(a * 1.2f - row * .25f + (t > .8f ? .25f : 0), 0, 1), yy = cy + (row == 0 ? -h * .62f : h * .28f) + (1 - Sim.Smooth(t * 1.2f - row * .3f)) * 26 * S; DirtyBox(cx - w / 2, yy, cx + w / 2, yy + h); g.Flush(FlushIntention.Sync); Px.Glow(cx, yy + h / 2, w * .5f, 0xFF7A2A, .16f * a2, false); Px.Mark(tiles, cx, yy + h / 2, w * .5f); Px.Blit(sp, cx - w / 2, yy, a2, sp.H, null);
+                string s = row == 0 ? sim.BigText1 : sim.BigText2; bool en = Latin(s); float z = row == 0 ? px : px * (en ? .35f : .62f), w = en ? TextW(s, Serif(z)) + z : z * (s.Length + .5f) * 1.06f, h = z * 1.5f;
+                var sp = Baked("big" + row, s + z, w, h, delegate { if (en) { Gilded(s, Serif(z), z, w / 2, h / 2); return; } float gap = z * 1.06f; for (int i = 0; i < s.Length; i++) Gilded(s[i].ToString(), F(z, true, true), z, w / 2 + (i - (s.Length - 1) / 2f) * gap, h / 2); });
+                float a2 = Sim.Clamp(a * 1.2f - row * .25f + (t > .8f ? .25f : 0), 0, 1), yy = cy + (row == 0 ? -h * .62f : h * (en ? .5f : .28f)) + (1 - Sim.Smooth(t * 1.2f - row * .3f)) * 26 * S; DirtyBox(cx - w / 2, yy, cx + w / 2, yy + h); g.Flush(FlushIntention.Sync); Px.Glow(cx, yy + h / 2, w * .5f, 0xFF7A2A, .16f * a2, false); Px.Mark(tiles, cx, yy + h / 2, w * .5f); Px.Blit(sp, cx - w / 2, yy, a2, sp.H, null);
             }
         }
         static void DrawCount()      // 除夕当天角上的小倒计时
         {
-            Rectangle m = sim.Main; float w = 176 * S, h = 34 * S, x = m.Right - w - 16 * S, y = m.Top + 80 * S; if (!Vis(x + w / 2, y, w)) return; DirtyBox(x - 4 * S, y - 4 * S, x + w + 4 * S, y + h + 6 * S);
-            Rounded(B(HA(0x1A1424, .78f)), P(HA(0xF2C25A, .55f), 1 * S), x, y, w, h, h / 2); Text("离" + Lunar.Animal(Lunar.NextNewYear(sim.Clock).Year) + "年", F(13 * S, false, false), H(0xFFD98A), x + 42 * S, y + h / 2); Text(sim.CountText, F(17 * S, true, false), H(0xFFFFFF), x + 116 * S, y + h / 2);
+            Rectangle m = sim.Main; int ny = Lunar.NextNewYear(sim.Clock).Year; string head = Lang.Zh ? "离" + Lunar.Animal(ny) + "年" : "Year of the " + Lunar.AnimalEn(ny) + " in"; float w = Lang.Zh ? 176 * S : TextW(head, F(13 * S, false, false)) + 128 * S, h = 34 * S, x = m.Right - w - 16 * S, y = m.Top + 80 * S; if (!Vis(x + w / 2, y, w)) return; DirtyBox(x - 4 * S, y - 4 * S, x + w + 4 * S, y + h + 6 * S);
+            Rounded(B(HA(0x1A1424, .78f)), P(HA(0xF2C25A, .55f), 1 * S), x, y, w, h, h / 2); Text(head, F(13 * S, false, false), H(0xFFD98A), Lang.Zh ? x + 42 * S : x + 18 * S + (w - 128 * S) / 2, y + h / 2); Text(sim.CountText, F(17 * S, true, false), H(0xFFFFFF), x + w - 60 * S, y + h / 2);
         }
         static void DrawBigNum()
         {

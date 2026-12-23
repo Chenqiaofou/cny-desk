@@ -90,7 +90,7 @@ namespace CnyDesk
     // 一段剧情：用 yield 一步一步往下演。Cast = 正在演的人；Own = 为这段剧情临时来的客人
     public class Scene
     {
-        public string Name; public bool Big, Over; public float Wait, T; public IEnumerator<float> It; public Action OnEnd;
+        public string Name; public bool Big, Over, Mine; public float Wait, T; public IEnumerator<float> It; public Action OnEnd;
         public readonly List<Pet> Cast = new List<Pet>(); public readonly List<Pet> Own = new List<Pet>(); public readonly List<Tube> Tubes = new List<Tube>();
     }
 
@@ -135,9 +135,43 @@ namespace CnyDesk
         }
 
         // ================= 剧情的架子 =================
+        // 同一时间最多两段，不然桌面上乱哄哄的，看不过来：
+        //  · 自己来的：没空位就等着（StepFest、StepIdle 开演前先看 Full）
+        //  · 你点的（Mine）：马上来，没空位就请一段自己来的先收场，先收小打小闹的
+        //  · 两段都是你点的、或者正演着大场面：排队，一有空位就来
+        public const int MaxScenes = 2;
+        int Count(Predicate<Scene> f) { int n = 0; foreach (var s in Scenes) if (!s.Over && f(s)) n++; return n; }
+        public int Playing { get { return Count(s => true); } }
+        bool Full { get { return Playing >= MaxScenes; } }
+        bool AllMine { get { return Count(s => s.Mine) >= MaxScenes; } }
+        static bool Tiny(Scene s) { return !s.Mine && !s.Big && (s.Name == "捡红包" || s.Name == "拜年" || s.Name == "追着玩" || s.Name == "摔炮" || s.Name == "孔明灯" || s.Name == "点着玩" || s.Name == "扔回去"); }
+        void MakeRoom()
+        {
+            for (int guard = 0; Full && guard < 9; guard++)
+            {
+                Scene go = null; int best = 9; foreach (var s in Scenes) { if (s.Over) continue; int r = Tiny(s) ? 0 : (s.Mine ? 2 : 1); if (r < best) { best = r; go = s; } }      // 一样要紧的，请先来的那段走
+                Finish(go);
+            }
+            Scenes.RemoveAll(s => s.Over);
+        }
+        class Wish { public string Name; public Func<bool> Go; public float T, Next; }
+        readonly List<Wish> line = new List<Wish>(); bool byHand;
+        bool Hand(Func<bool> f) { bool o = byHand; byHand = true; try { return f(); } finally { byHand = o; } }
+        // 你点了一段：1 来了  2 排上队了  0 现在来不了
+        public int Book(string name, Func<bool> go)
+        {
+            if (!SceneOn(name) && (BigOn || (AllMine && name != "年兽来了"))) { if (!line.Exists(w => w.Name == name)) { if (line.Count >= 4) return 0; var q = new Wish(); q.Name = name; q.Go = go; line.Add(q); } return 2; }
+            return Hand(go) ? 1 : 0;
+        }
+        void StepLine(float sec)
+        {
+            if (line.Count == 0) return; foreach (var q in line) q.T += sec;
+            var w = line[0]; w.Next -= sec; if (w.Next > 0 || BigOn || (AllMine && w.Name != "年兽来了")) return;
+            w.Next = 1; if (Hand(w.Go) || w.T > 150) line.Remove(w);      // 来不了（人都在天上飘着）就过一秒再试
+        }
         Scene Begin(string name, bool big, params Pet[] cast)
         {
-            var sc = new Scene(); sc.Name = name; sc.Big = big;
+            MakeRoom(); var sc = new Scene(); sc.Name = name; sc.Big = big; sc.Mine = byHand;
             foreach (var p in cast) Join(sc, p);
             Scenes.Add(sc);
             return sc;
@@ -166,7 +200,7 @@ namespace CnyDesk
         public void EndScenes()
         {
             foreach (var s in Scenes.ToArray()) Finish(s);
-            Scenes.Clear(); Guests.Clear(); Tubes.RemoveAll(t => !t.Stay || t.State != 1); TheCart = null; Crackers.RemoveAll(c => c.Pole != null);
+            line.Clear(); Scenes.Clear(); Guests.Clear(); Tubes.RemoveAll(t => !t.Stay || t.State != 1); TheCart = null; Crackers.RemoveAll(c => c.Pole != null);
         }
         public void EndScene(string name) { foreach (var s in Scenes.ToArray()) if (s.Name == name) Finish(s); Scenes.RemoveAll(s => s.Over); }
         float Sec = 1f / 60;      // 这一帧有多长（秒）：剧情里自己数时间都用它，30 帧和 60 帧才一样快
@@ -298,8 +332,8 @@ namespace CnyDesk
             return b;
         }
 
-        static readonly string[] KidLines = { "新年好！", "过年好呀", "恭喜发财！", "红包拿来～", "放烟花去！", "吃饺子啦", "过年啦！" };
-        static readonly string[] SheepLines = { "咩～", "咩咩！", "羊年大吉", "喜气羊羊", "咩～新年好" };
+        static readonly Lines KidLines = new Lines(new[] { "新年好！", "过年好呀", "恭喜发财！", "红包拿来～", "放烟花去！", "吃饺子啦", "过年啦！" }, new[] { "Happy New Year!", "Good luck this year!", "May you prosper!", "Red packet, please~", "Let’s light fireworks!", "Dumplings!", "It’s New Year!" });
+        static readonly Lines SheepLines = new Lines(new[] { "咩～", "咩咩！", "羊年大吉", "喜气羊羊", "咩～新年好" }, new[] { "Baa~", "Baa baa!", "It’s my year!", "Have a wool-derful year!", "Baa~ Happy New Year" });
         public void PetClicked(Pet p)
         {
             if (p.ClickT < 0.75f) p.Clicks++; else p.Clicks = 1;
@@ -308,12 +342,12 @@ namespace CnyDesk
             p.HopV = 2.6f * p.U; p.HopY = 0.01f; p.HappyT = 1.6f; p.Think = 2f; p.Tilt = 0;
             if (p.Kind == 0 && p.Clicks >= 3 && p.FluffT <= 0)     // 连点三下：炸成一团毛球
             {
-                p.Clicks = 0; p.FluffT = 3.2f; Say(p, "咩——！", 1.2f); Sound(4);
+                p.Clicks = 0; p.FluffT = 3.2f; Say(p, Lang.T("咩——！", "BAAA!"), 1.2f); Sound(4);
                 for (int i = 0; i < 26; i++) { double a = Rnd.NextDouble() * 6.28; float v = RR(2, 6) * S; AddBit(4, p.X, p.Bottom - p.H * 0.45f, (float)Math.Cos(a) * v, (float)Math.Sin(a) * v - S); }
                 return;
             }
             if (p.Kind == 0) { Say(p, SheepLines[Rnd.Next(SheepLines.Length)], 1.7f); Sound(4); p.Do(Act.Wave, 1.2f); }
-            else if (p.Kind == 3) { Say(p, Rnd.Next(2) == 0 ? "嗷呜～" : "还有饺子吗？", 1.8f); Hearts(p.X, p.Bottom - p.H, 3); p.Do(Act.Wave, 1.4f); }
+            else if (p.Kind == 3) { Say(p, Rnd.Next(2) == 0 ? Lang.T("嗷呜～", "Rawr~") : Lang.T("还有饺子吗？", "Any dumplings left?"), 1.8f); Hearts(p.X, p.Bottom - p.H, 3); p.Do(Act.Wave, 1.4f); }
             else { Say(p, KidLines[Rnd.Next(KidLines.Length)], 1.8f); p.Do(Rnd.Next(2) == 0 ? Act.Bow : Act.Wave, 1.5f); }
         }
 
@@ -512,7 +546,7 @@ namespace CnyDesk
         void StepIdle(Pet p, float sec)
         {
             if (p.State != 1) return;
-            if (p.RevengeT >= 0) { p.RevengeT -= sec; if (p.RevengeT < 0) { StartRevenge(p); return; } }
+            if (p.RevengeT >= 0) { p.RevengeT -= sec; if (p.RevengeT < 0) { if (Full && !Scenes.Exists(Tiny)) p.RevengeT = .3f; else StartRevenge(p); return; } }      // 正演着两段正经的：等一下再扔
             // 天上放烟花：停下来看，拍手、跳
             if (T - LastBurstT < 1.2f && p.Act != Act.Ears && p.Act != Act.LookUp && p.Act != Act.Clap && p.Act != Act.Cheer && p.Prop == Prop.None && Math.Abs(LastBurst.X - p.X) < 900 * S)
             {
@@ -520,15 +554,15 @@ namespace CnyDesk
             }
             p.Think -= sec; if (p.Think > 0 || !p.Arrived) return;
             p.Think = RR(1.6f, 4.5f);
-            if (p.Kind != 3 && PickNearPacket(p)) return;
+            bool room = !Full && !lineUp && line.Count == 0; if (p.Kind != 3 && room && PickNearPacket(p)) return;
             float roll = R01(); var L = p.On; float lo = Math.Max(VS.Left, L.Rect.Left) + 26 * S, hi = Math.Min(VS.Right, L.Rect.Right) - 26 * S;
             if (L == MainGround) hi = Math.Min(hi, Math.Max(lo + 100 * S, TableX - 92 * S));       // 平时不挡着饭桌
             if (p.Act == Act.Sit) { if (roll < 0.45f) { p.Do(Act.None); } return; }
             if (hi - lo < 40 * S) { p.Do(Act.Wave, 1.2f); return; }
             Pet friend = null;
-            foreach (var q in Pets) if (q != p && q.Scene == null && q.State == 1 && q.On == p.On && q.Prop == Prop.None && Math.Abs(q.X - p.X) < 420 * S && q.Kind != 3) { friend = q; break; }
+            if (room) foreach (var q in Pets) if (q != p && q.Scene == null && q.State == 1 && q.On == p.On && q.Prop == Prop.None && Math.Abs(q.X - p.X) < 420 * S && q.Kind != 3) { friend = q; break; }
             if (p.Kind != 3 && !L.Ground && roll > 0.93f) { p.Prop = Prop.None; p.Do(Act.None); p.Go(p.X - L.Rect.Left < L.Rect.Right - p.X ? L.Rect.Left - 26 * S : L.Rect.Right + 26 * S, 0); return; }      // 跳下去，撑伞
-            if (p.Kind != 3 && L == MainGround && roll > 0.93f && !BigOn && StartLift(p)) return;
+            if (p.Kind != 3 && L == MainGround && roll > 0.93f && room && !BigOn && StartLift(p)) return;
             if (roll < 0.34f) { p.Prop = p.Prop == Prop.Lantern ? Prop.None : p.Prop; p.Do(Act.None); p.Go(Clamp(p.X + Sgn() * RR(60, 330) * S, lo, hi), 0); }
             else if (roll < 0.44f && p.Kind != 3) { p.Prop = Prop.Sparkler; p.PropT = 0; p.Do(Act.Sparkler, 5.2f); p.Think = 5.6f; }
             else if (roll < 0.55f && p.Kind != 3) { p.Prop = Prop.Lantern; p.PropT = 0; p.Do(Act.Lantern); p.Go(Clamp(p.X + Sgn() * RR(150, 460) * S, lo, hi), 0); p.Think = 0.5f; }
@@ -536,7 +570,7 @@ namespace CnyDesk
             else if (roll < 0.76f && friend != null) StartChase(p, friend);
             else if (roll < 0.84f && friend != null && p.Kind != 0 && p.Kind != 3) StartPrank(p, friend);
             else if (roll < 0.92f) { p.Prop = Prop.None; p.Do(Act.Sit); p.Think = RR(4, 9); }
-            else if (p.Kind == 0) { p.HopV = 2.4f * p.U; p.HopY = 0.01f; p.HappyT = 1.5f; if (p.TalkT <= 0) { Say(p, "咩～", 1.2f); p.TalkT = 40; } }
+            else if (p.Kind == 0) { p.HopV = 2.4f * p.U; p.HopY = 0.01f; p.HappyT = 1.5f; if (p.TalkT <= 0) { Say(p, Lang.T("咩～", "Baa~"), 1.2f); p.TalkT = 40; } }
             else p.Do(Act.Wave, 1.2f);
             if (p.Act != Act.Lantern && p.Prop == Prop.Lantern) p.Prop = Prop.None;
         }
@@ -549,7 +583,7 @@ namespace CnyDesk
             foreach (float w in WalkTo(sc, a, b.X + side * 40 * a.U, 0)) yield return w;
             if (!Here(sc, a) || !Here(sc, b)) yield break;
             a.Face(b.X); b.Face(a.X); yield return .25f;
-            a.Do(Act.Bow); if (Rnd.Next(3) > 0) Say(a, a.Kind == 0 ? "咩～新年好" : KidLines[Rnd.Next(3)], 1.6f); yield return .5f;
+            a.Do(Act.Bow); if (Rnd.Next(3) > 0) Say(a, a.Kind == 0 ? SheepLines[4] : KidLines[Rnd.Next(3)], 1.6f); yield return .5f;
             if (Here(sc, b)) b.Do(Act.Bow); yield return 1.5f;
             a.HappyT = b.HappyT = 1.5f; if (Rnd.Next(3) == 0) Hearts((a.X + b.X) / 2, a.Bottom - a.H, 2);
         }

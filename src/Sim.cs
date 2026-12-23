@@ -488,7 +488,7 @@ namespace CnyDesk
         public Bubble Say(Pet who, string text, float life)
         {
             Bubbles.RemoveAll(b => b.Who == who && b.Style == 0);
-            var u = new Bubble(); u.Who = who; u.Text = text; u.Life = life; u.X = who.X; u.Y = who.Bottom - who.H; Bubbles.Add(u);
+            var u = new Bubble(); u.Who = who; u.Text = text; u.Life = life + (Lang.Zh ? 0 : Math.Max(0, text.Length - 12) * .045f); u.X = who.X; u.Y = who.Bottom - who.H; Bubbles.Add(u);
             return u;
         }
         public Bubble Note(float x, float y, string text, int style, float life)
@@ -524,6 +524,7 @@ namespace CnyDesk
         // 鼠标点的是谁。次序和 Draw.Render 里画的次序正好相反：看着在最前面的先认
         public object HitObject(PointF p)
         {
+            if (CardHit(p)) return CardTok;
             bool onMain = p.X >= Main.Left && p.X < Main.Right;      // 客人和推车只在主屏幕上出现
             object who = PetAt(Pets, p, q => !q.Behind && q.Scene != null) ?? PetAt(Pets, p, q => !q.Behind && q.Scene == null) ?? (onMain ? PetAt(Guests, p, q => true) : null); if (who != null) return who;
             for (int i = Packets.Count - 1; i >= 0; i--)
@@ -558,6 +559,7 @@ namespace CnyDesk
             downPos = p; moved = false; Cursor = p;
             hist.Clear(); hist.Add(new KeyValuePair<long, PointF>(ms, p));
             var o = HitObject(p);
+            if (o == CardTok) { CardWanted = true; CardT = -1; return; }
             var pet = o as Pet; var pk = o as Packet; var tube = o as Tube; var cr = o as Cracker;
             if (pet != null)
             {
