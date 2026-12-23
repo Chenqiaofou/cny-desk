@@ -11,7 +11,20 @@ namespace CnyDesk
     // 画布：Bits 指向像素，K = 世界坐标 → 像素的倍数，(OX, OY) = 画布左上角的世界坐标
     public struct Canvas { public IntPtr Bits; public int W, H; public float K, OX, OY; }
 
-    public class Sprite { public int W, H; public int[] P; }
+    // L～R：每一行从第几个点到第几个点有东西；A～B：其中最长的一段完全不透明的（贴的时候整段照抄，快很多）。没扫过就是 null
+    public class Sprite
+    {
+        public int W, H; public int[] P, L, R, A, B;
+        public void Scan()
+        {
+            if (L == null || L.Length < H) { L = new int[H]; R = new int[H]; A = new int[H]; B = new int[H]; }
+            for (int y = 0; y < H; y++)
+            {
+                int a = y * W, l = 0, r = W; while (l < W && P[a + l] == 0) l++; while (r > l && P[a + r - 1] == 0) r--;
+                int from = l, s0 = l, s1 = l; for (int x = l; x <= r; x++) if (x == r || (uint)P[a + x] < 0xFF000000u) { if (x - from > s1 - s0) { s0 = from; s1 = x; } from = x + 1; } L[y] = l; R[y] = r; A[y] = s0; B[y] = s1;
+            }
+        }
+    }
 
     // 画布切成 32×32 的小格，记住哪些格子画过东西，下一帧只擦这些
     public class Tiles
@@ -127,7 +140,7 @@ namespace CnyDesk
             int pw = (int)(Math.Min(4f, power) * 256);
             int cr = ((rgb >> 16) & 255) * pw >> 8, cg = ((rgb >> 8) & 255) * pw >> 8, cb = (rgb & 255) * pw >> 8;
             float inv = 1024f / (r * r);
-            Splats++;
+            Splats++; if (r > 12) { Big(cx, cy, r, inv, x0, x1, y0, y1, cr, cg, cb, star); return; }
             fixed (byte* tab = star ? Star : Soft)
                 for (int y = y0; y <= y1; y++)
                 {
@@ -145,6 +158,36 @@ namespace CnyDesk
                         *q = (da << 24) | (dr << 16) | (dg << 8) | db;
                     }
                 }
+        }
+
+        // 大一点的光团：先把 256 档亮度各是什么颜色算好，画的时候查表；空白的地方（多半都是）直接写上。画出来跟上面那段一样
+        static readonly int[] lut = new int[256]; static float[] sq = new float[4096];
+        static void Big(float cx, float cy, float r, float inv, int x0, int x1, int y0, int y1, int cr, int cg, int cb, bool star)
+        {
+            if (sq.Length < W) sq = new float[W + 64];
+            fixed (float* X = sq) fixed (int* L = lut) fixed (byte* tab = star ? Star : Soft)
+            {
+                for (int x = x0; x <= x1; x++) { float dx = x - cx; X[x] = dx * dx; }
+                for (int f = 0; f < 256; f++)
+                {
+                    int ar = cr * f >> 8, ag = cg * f >> 8, ab = cb * f >> 8, m = ar > ag ? ar : ag; if (ab > m) m = ab; if (m > 255) m = 255; if (ar > 255) ar = 255; if (ag > 255) ag = 255; if (ab > 255) ab = 255;
+                    int da = 255 * m >> 8; if (da < ar) da = ar; if (da < ag) da = ag; if (da < ab) da = ab; L[f] = m == 0 ? 0 : (da << 24) | (ar << 16) | (ag << 8) | ab;
+                }
+                for (int y = y0; y <= y1; y++)
+                {
+                    float dy = y - cy, dy2 = dy * dy, half = (float)Math.Sqrt(Math.Max(0, r * r - dy2)) + 1; int a = Math.Max(x0, Ceil(cx - half)), b = Math.Min(x1, Flr(cx + half)); int* q = p + (long)y * W + a;
+                    for (int x = a; x <= b; x++, q++)
+                    {
+                        int k = (int)((X[x] + dy2) * inv); if (k >= 1024) continue;
+                        int c = L[tab[k]]; if (c == 0) continue; int d = *q; if (d == 0) { *q = c; continue; }
+                        int ar = (c >> 16) & 255, ag = (c >> 8) & 255, ab = c & 255, m = ar > ag ? ar : ag; if (ab > m) m = ab;
+                        int db = (d & 255) + ab, dg = ((d >> 8) & 255) + ag, dr = ((d >> 16) & 255) + ar, da = (int)((uint)d >> 24);
+                        da += (255 - da) * m >> 8; if (dr > 255) dr = 255; if (dg > 255) dg = 255; if (db > 255) db = 255;
+                        if (da < dr) da = dr; if (da < dg) da = dg; if (da < db) da = db;
+                        *q = (da << 24) | (dr << 16) | (dg << 8) | db;
+                    }
+                }
+            }
         }
 
         // 一道光：从 (x0,y0) 到 (x1,y1)，亮度从 a0 渐变到 a1，半宽 w
@@ -206,15 +249,22 @@ namespace CnyDesk
         // 贴一张现成的小图（左上角世界坐标 wx, wy）。alpha 0~1；rows = 只贴上面这么多行（对联展开用）；vis = 哪些列看得见
         public static void Blit(Sprite s, float wx, float wy, float alpha, int rows, bool[] vis)
         {
-            int ox = (int)Math.Round((wx - OX) * K), oy = (int)Math.Round((wy - OY) * K), al = (int)(Math.Min(1f, alpha) * 256); if (al <= 0) return;
-            int x0 = Math.Max(0, -ox), x1 = Math.Min(s.W, W - ox), y0 = Math.Max(0, -oy), y1 = Math.Min(Math.Min(s.H, rows), H - oy);
-            if (x0 >= x1) return;
+            BlitAt(s, (int)Math.Round((wx - OX) * K), (int)Math.Round((wy - OY) * K), alpha, rows, vis);
+        }
+        public static void BlitAt(Sprite s, int ox, int oy, float alpha, int rows, bool[] vis)      // 左上角直接给画布上的像素位置
+        {
+            int al = (int)(Math.Min(1f, alpha) * 256); if (al <= 0) return;
+            int xa = Math.Max(0, -ox), xb = Math.Min(s.W, W - ox), y0 = Math.Max(0, -oy), y1 = Math.Min(Math.Min(s.H, rows), H - oy);
+            if (xa >= xb) return;
             fixed (int* sp = s.P)
                 for (int y = y0; y < y1; y++)
                 {
+                    int x0 = xa, x1 = xb; if (s.L != null) { if (s.L[y] > x0) x0 = s.L[y]; if (s.R[y] < x1) x1 = s.R[y]; if (x0 >= x1) continue; }
                     int* a = sp + y * s.W + x0; int* q = p + (long)(oy + y) * W + ox + x0;
+                    int s0 = x1, s1 = x1; if (al == 256 && vis == null && s.L != null) { s0 = Math.Min(x1, Math.Max(x0, s.A[y])); s1 = Math.Min(x1, Math.Max(s0, s.B[y])); }
                     for (int x = x0; x < x1; x++, a++, q++)
                     {
+                        if (x == s0) { int n = s1 - s0; x += n; for (; n >= 4; n -= 4, a += 4, q += 4) { ((long*)q)[0] = ((long*)a)[0]; ((long*)q)[1] = ((long*)a)[1]; } for (; n > 0; n--) *q++ = *a++; if (x >= x1) break; }
                         int c = *a; if (c == 0) continue;
                         if (vis != null) { int vi = (int)(x / K); if (vi < vis.Length && !vis[vi]) continue; }
                         int sa = (int)((uint)c >> 24);

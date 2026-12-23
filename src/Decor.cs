@@ -7,16 +7,16 @@ using System.Drawing;
 namespace CnyDesk
 {
     // 一只灯笼：灯身和穗子各是一个摆，穗子慢半拍
-    public class Lantern { public float X, Y, Ang, AngV, TAng, TAngV, R, Ph, Touch; public int Color, Riddle = -1; public bool Vis; }
+    public class Lantern { public float X, Y, Ang, AngV, TAng, TAngV, R, Ph, Touch; public int Color, Riddle = -1; public bool Vis; public object Pic; }
     public class LanternString
     {
-        public long Id; public float X0, X1, Y0, K; public int Z; public bool Top; public float Show;      // Top = 挂在屏幕顶
+        public long Id; public float X0, X1, Y0, K; public int Z; public bool Top; public float Show; public object Pic;      // Top = 挂在屏幕顶
         public readonly List<Lantern> L = new List<Lantern>();
     }
     // “大门”：最前面那个大窗口，两边贴春联
     public class Gate
     {
-        public long Id; public Rectangle Win; public float T, FadeOut, W, Ht, LX, RX, Y; public bool Banner, Fu; public float FuX, FuY, FuS, BanX, BanY, BanW, BanH;
+        public long Id; public Rectangle Win; public float T, FadeOut, W, Ht, LX, RX, Y; public bool Banner, Fu; public float FuX, FuY, FuS, BanX, BanY, BanW, BanH; public object Pic;
     }
 
     public partial class Sim

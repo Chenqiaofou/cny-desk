@@ -87,7 +87,50 @@ namespace CnyDesk
                 using (var gg = Graphics.FromImage(bmp)) { g = gg; tiles = null; g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.AntiAlias; g.ScaleTransform(CK, CK); draw(); g.Flush(FlushIntention.Sync); }
             }
             finally { g = old; tiles = oldT; pin.Free(); }
-            if (cache.Count > 140) cache.Clear(); cache[slot] = c; return sp;
+            sp.Scan(); if (cache.Count > 140) cache.Clear(); cache[slot] = c; return sp;
+        }
+
+        // ---------- 微微动的东西：留着上次画好的图 ----------
+        // 灯笼、站着的小人、鞭炮、福字平时只是轻轻地晃：每样东西自己留一张图（跟着它走，它没了图也就没了），
+        // 跟画那张图的时候相比，动得还看不出来（Tiny）就直接贴，不然就重画。一直在大幅度动的不留图，照旧直接画。
+        // 用法：KeyStart → 把决定样子的每个数用 Key 记下来 → Look 问该怎么办 → 0 已经贴好了；1 先 BakeStart 画一遍再 BakeEnd；2 直接画
+        class Kept { public float[] Key = new float[40]; public int N, Same, PX, PY; public float AX, AY; public bool Ready; public Sprite Sp = new Sprite(); public Halo[] Halos; }
+        public static bool Fresh;       // 测试用：不留图，全都直接画，好跟留图的画面比
+        public static float Tiny = .15f;      // 动了这么一点点（一个点 = 普通屏的一个像素）还看不出来
+        static readonly float[] kb = new float[40], kt = new float[40]; static int kn; static float kax, kay;
+        static void KeyStart(float ax, float ay) { kax = ax; kay = ay; kn = 0; Key(CK, 0); Key(S, 0); }      // (ax, ay) = 这样东西的一个定点，整张图跟着它走
+        static void Key(float v, float slack) { kb[kn] = v; kt[kn++] = slack; }      // slack = 这个数差多少以内还看不出来
+        static int Look(ref object pic)
+        {
+            if (Fresh) return 2; var k = pic as Kept; if (k == null) pic = k = new Kept(); bool same = k.N == kn; for (int i = 0; same && i < kn; i++) same = Math.Abs(k.Key[i] - kb[i]) <= kt[i];
+            float ax = (kax - COX) * CK, ay = (kay - COY) * CK, mx = (float)Math.Round(ax - k.AX), my = (float)Math.Round(ay - k.AY), near = Tiny * CK; same = same && Math.Abs(ax - k.AX - mx) <= near && Math.Abs(ay - k.AY - my) <= near;      // 整个儿挪了整数个像素：图还能用
+            if (same && k.Ready)
+            {
+                k.Same++; g.Flush(FlushIntention.Sync); Px.BlitAt(k.Sp, k.PX + (int)mx, k.PY + (int)my, 1, k.Sp.H, null); if (k.Halos != null) foreach (var h in k.Halos) AddHalo(h.X + kax, h.Y + kay, h.R, h.Rgb, h.Pw, h.Star); return 0;
+            }
+            bool slow = same || k.Same >= 3; Array.Copy(kb, k.Key, kn); k.N = kn; k.AX = ax; k.AY = ay; k.Same = 0; k.Ready = false; return slow ? 1 : 2;      // 跟上一帧差得多，之前也没消停过：正在大动，留了也用不上
+        }
+        static partial void LikeDesk(Graphics paper, Graphics desk);      // Mac 上字有两种画法，草稿纸要跟桌面用同一种（mac/Gdi.cs 里写）；Windows 上没有这回事
+        static int[] room; static Bitmap roomBmp; static Graphics roomG, bakeOld; static GCHandle roomPin; static Tiles bakeTiles; static int roomW, roomH, bakeX, bakeY, bakeW, bakeH, bakeHalo; static GraphicsState bakeSt;
+        static void BakeStart(float x0, float y0, float x1, float y1)      // 世界坐标的范围，宁大勿小：多出来的空白存的时候会裁掉
+        {
+            bakeX = (int)Math.Floor((x0 - COX) * CK) - 1; bakeY = (int)Math.Floor((y0 - COY) * CK) - 1; bakeW = (int)Math.Ceiling((x1 - COX) * CK) + 1 - bakeX; bakeH = (int)Math.Ceiling((y1 - COY) * CK) + 1 - bakeY;
+            if (room == null || roomW < bakeW || roomH < bakeH)      // 公用的草稿纸，只会越换越大
+            {
+                if (roomG != null) { roomG.Dispose(); roomBmp.Dispose(); roomPin.Free(); } roomW = Math.Max(roomW, bakeW + 15) / 16 * 16; roomH = Math.Max(roomH, bakeH); room = new int[roomW * roomH]; roomPin = GCHandle.Alloc(room, GCHandleType.Pinned);
+                roomBmp = new Bitmap(roomW, roomH, roomW * 4, PixelFormat.Format32bppPArgb, roomPin.AddrOfPinnedObject()); roomG = Graphics.FromImage(roomBmp);
+            }
+            for (int y = 0; y < bakeH; y++) Array.Clear(room, y * roomW, bakeW);
+            bakeOld = g; bakeTiles = tiles; bakeHalo = halos.Count; LikeDesk(roomG, g); g = roomG; tiles = null; g.ResetTransform(); bakeSt = g.Save(); g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.AntiAlias; g.TranslateTransform(-bakeX, -bakeY); g.ScaleTransform(CK, CK); g.TranslateTransform(-COX, -COY);
+        }
+        static void BakeEnd(object pic)
+        {
+            var k = (Kept)pic; g.Flush(FlushIntention.Sync); g.Restore(bakeSt); g = bakeOld; tiles = bakeTiles;
+            int l = bakeW, r = 0, t = -1, b = 0; for (int y = 0; y < bakeH; y++) { int a = y * roomW, i = 0, j = bakeW; while (i < bakeW && room[a + i] == 0) i++; if (i == bakeW) continue; while (room[a + j - 1] == 0) j--; if (i < l) l = i; if (j > r) r = j; if (t < 0) t = y; b = y + 1; }
+            var sp = k.Sp; if (t < 0) { l = 0; r = 1; t = 0; b = 1; } sp.W = r - l; sp.H = b - t; int n = sp.W * sp.H; if (sp.P == null || sp.P.Length < n || sp.P.Length > n * 2 + 4096) sp.P = new int[n + n / 16]; for (int y = 0; y < sp.H; y++) Array.Copy(room, (y + t) * roomW + l, sp.P, y * sp.W, sp.W); sp.Scan();
+            k.PX = bakeX + l; k.PY = bakeY + t; k.Ready = true; k.Halos = null;
+            if (halos.Count > bakeHalo) { k.Halos = halos.GetRange(bakeHalo, halos.Count - bakeHalo).ToArray(); for (int i = 0; i < k.Halos.Length; i++) { k.Halos[i].X -= kax; k.Halos[i].Y -= kay; } }
+            g.Flush(FlushIntention.Sync); Px.BlitAt(sp, k.PX, k.PY, 1, sp.H, null);
         }
 
         // 攒着等第二层再画的光
@@ -199,7 +242,7 @@ namespace CnyDesk
         {
             if (!l.Any || l.Rect.Right < vx0 || l.Rect.Left > vx1 || l.Rect.Top < vy0 - 2 || l.Rect.Top - l.Max > vy1) return;
             var c = l.Cache as PileCache; if (c == null || c.K != CK || c.Sp.W != (int)Math.Ceiling(l.Rect.Width * CK)) { c = new PileCache(); c.K = CK; c.Sp = new Sprite(); c.Sp.W = Math.Max(1, (int)Math.Ceiling(l.Rect.Width * CK)); c.Sp.H = (int)((l.Max + 5 * S) * CK) + 1; c.Sp.P = new int[c.Sp.W * c.Sp.H]; l.Cache = c; }
-            if (c.Stamp != l.Stamp && (sim.T - c.T > .07f || sim.T < c.T)) { Px.Pile(c.Sp, l.H, CK, S); c.Stamp = l.Stamp; c.T = sim.T; }
+            if (c.Stamp != l.Stamp && (sim.T - c.T > .07f || sim.T < c.T)) { Px.Pile(c.Sp, l.H, CK, S); c.Sp.Scan(); c.Stamp = l.Stamp; c.T = sim.T; }
             float y = l.Rect.Top - c.Sp.H / CK; DirtyBox(l.Rect.Left, y, l.Rect.Right, l.Rect.Top); g.Flush(FlushIntention.Sync); Px.Blit(c.Sp, l.Rect.Left, y, 1, c.Sp.H, l.Ground ? null : l.Vis);
         }
 
@@ -209,7 +252,7 @@ namespace CnyDesk
         {
             int c0 = color == 0 ? 0xC41E28 : 0xE8862A, c1 = color == 0 ? 0xE23A2F : 0xF7A63A, c2 = color == 0 ? 0xFF7748 : 0xFFD070; float px = Math.Max(.8f, r * .07f);
             g.TranslateTransform(x, y); g.RotateTransform(-ang * 57.3f); Line(P(H(0xC99A3E), px * 1.2f), 0, 0, 0, r * .6f);
-            g.DrawEllipse(P(HA(Dk(c0, .5f), .9f), px * 1.7f), -r * 1.08f, r * .56f, r * 2.16f, r * 1.72f); Ell(Bh(c0), 0, r * 1.42f, r * 1.08f, r * .86f); Ell(Bh(c1), 0, r * 1.42f, r * .82f, r * .82f); Ell(Bh(c2), 0, r * 1.44f, r * .46f, r * .72f);
+            Oval(Bh(c0), P(HA(Dk(c0, .5f), .9f), px * 1.7f), 0, r * 1.42f, r * 1.08f, r * .86f); Ell(Bh(c1), 0, r * 1.42f, r * .82f, r * .82f); Ell(Bh(c2), 0, r * 1.44f, r * .46f, r * .72f);
             var rib = P(HA(Dk(c0, .7f), .55f), px); g.DrawEllipse(rib, -r * .8f, r * .57f, r * 1.6f, r * 1.7f); g.DrawEllipse(rib, -r * .4f, r * .57f, r * .8f, r * 1.7f);
             g.FillRectangle(Bh(0xF3C04C), -r * .46f, r * .48f, r * .92f, r * .2f); g.FillRectangle(Bh(0xF3C04C), -r * .4f, r * 2.18f, r * .8f, r * .18f); Ell(B(70, 255, 255, 255), -r * .48f, r * 1.12f, r * .2f, r * .28f);
             g.TranslateTransform(0, r * 2.36f); g.RotateTransform(-(tang - ang) * 57.3f * 1.5f); var ts = P(H(0xE8453A), px * 1.25f); Line(P(H(0xF3C04C), px * 1.2f), 0, 0, 0, r * .3f); Ell(Bh(0xF3C04C), 0, r * .36f, r * .15f, r * .15f);
@@ -219,16 +262,20 @@ namespace CnyDesk
         static void DrawString(LanternString q)
         {
             float S0 = S, h = 100 * S * q.K; if (q.Y0 > vy1 || q.Y0 + h < vy0 || q.X1 < vx0 || q.X0 > vx1) return; int n = q.L.Count;
-            if (n != 2 || q.Top)      // 绳子
+            if (n != 2 || q.Top)      // 绳子：不会动，存一张
             {
+                KeyStart(q.X0, q.Y0); Key(q.X1 - q.X0, .05f); Key(q.K, .001f); Key(n, 0); int bits = 0; for (int i = 0; i < n; i++) if (q.L[i].Vis) bits |= 1 << (i & 31); Key(bits, 0); int how = Look(ref q.Pic); if (how == 1) BakeStart(q.X0 - 3 * S, q.Y0 - 3 * S, q.X1 + 3 * S, q.Y0 + 26 * S * q.K + 3 * S);
+                if (how > 0) {
                 var pt = new List<PointF>(); int m = n * 8; for (int i = 0; i <= m; i++) { float f = i / (float)m; pt.Add(new PointF(q.X0 + (q.X1 - q.X0) * f, q.Y0 + Sim.Sag(q, f, S))); }
                 for (int i = 0; i < m; i++) { int li = Math.Min(n - 1, i / 8); if (!q.L[li].Vis) continue; Line(P(H(0x7E2A22), Math.Max(1.2f, 2.2f * S * q.K)), pt[i].X, pt[i].Y, pt[i + 1].X, pt[i + 1].Y); }
-                DirtyBox(q.X0, q.Y0 - 2 * S, q.X1, q.Y0 + 24 * S * q.K);
+                }
+                if (how == 1) BakeEnd(q.Pic); DirtyBox(q.X0, q.Y0 - 2 * S, q.X1, q.Y0 + 24 * S * q.K);
             }
             foreach (var a in q.L)
             {
                 if (!a.Vis) continue; float grow = EaseOutBack(Sim.Clamp(q.Show * 1.4f - .1f * (a.Ph % 3) / 3, .01f, 1)), r = a.R * grow; if (!Vis(a.X, a.Y + r * 2, r * 5)) continue;
-                float bx = a.X + (float)Math.Sin(a.Ang) * r * 1.42f, by = a.Y + (float)Math.Cos(a.Ang) * r * 1.42f; Dirty(a.X + (float)Math.Sin(a.Ang) * r * 2, a.Y + r * 2, r * 2.5f); LanternArt(a.X, a.Y, r, a.Ang, a.TAng, a.Color, 1);
+                float bx = a.X + (float)Math.Sin(a.Ang) * r * 1.42f, by = a.Y + (float)Math.Cos(a.Ang) * r * 1.42f; Dirty(a.X + (float)Math.Sin(a.Ang) * r * 2, a.Y + r * 2, r * 2.5f);
+                KeyStart(a.X, a.Y); Key(a.Color, 0); Key(r, Tiny * .25f); Key(a.Ang, Tiny / (r * 3.9f)); Key(a.TAng, Tiny / (r * 3.1f)); int how = Look(ref a.Pic); if (how == 1) BakeStart(a.X - r * 5, a.Y - r * 5, a.X + r * 5, a.Y + r * 5); if (how > 0) LanternArt(a.X, a.Y, r, a.Ang, a.TAng, a.Color, 1); if (how == 1) BakeEnd(a.Pic);
                 float fl = .86f + .08f * (float)Math.Sin(sim.T * 1.7f + a.Ph) + .05f * (float)Math.Sin(sim.T * 4.3f + a.Ph * 2) + a.Touch * .3f + sim.LanternBoost * .7f; int gc = a.Color == 0 ? 0xFF6A32 : 0xFFA03C;
                 if (!Lite || q.Top) AddHalo(bx, by, r * (2.7f + sim.LanternBoost * .9f), gc, (.20f + a.Touch * .08f + sim.LanternBoost * .14f) * fl, false); AddHalo(bx, by, r * .95f, 0xFFB060, .34f * fl, false);
                 if (sim.DayOff == 14 && q.Top) { float ry = a.Y + r * 3.1f; Rounded(Bh(0xFFF3D0), P(H(0xD9A03C), .8f * S), a.X - 9 * S, ry, 18 * S, 13 * S, 2 * S); Text("谜", F(9.5f * S, true, false), H(0xC02830), a.X, ry + 6.6f * S); Dirty(a.X, ry + 6 * S, 12 * S); }
@@ -251,7 +298,7 @@ namespace CnyDesk
             {
                 string s = c[k]; float x = k == 0 ? d.LX : d.RX; if (s.Length == 0) continue; int kk = k;
                 var sp = Baked("couplet" + k, s + w.ToString("0.0") + "x" + h.ToString("0"), w, h, delegate { Paper(w, h, 7 + kk); var ch = Sim.Glyphs(s); float gap = (h - w * .5f) / ch.Length, px = Math.Min(w * .84f, gap * .98f); for (int i = 0; i < ch.Length; i++) Gold(ch[i], px, w / 2, w * .25f + gap * (i + .5f)); });
-                float hh = h * op; DirtyBox(x - 3 * S, d.Y - 3 * S, x + w + 3 * S, d.Y + hh + 8 * S); g.Flush(FlushIntention.Sync); Px.Blit(sp, x, d.Y, fade, (int)(hh * CK), null);
+                float hh = h * op; DirtyBox(x - 5 * S, d.Y - 3 * S, x + w + 5 * S, d.Y + hh + 8 * S); g.Flush(FlushIntention.Sync); Px.Blit(sp, x, d.Y, fade, (int)(hh * CK), null);
                 if (op < .995f) { float y = d.Y + hh; Rounded(Bh(0xA81822), Out(0xA81822, 1.2f * S), x - 2 * S, y - 3 * S, w + 4 * S, 7 * S, 3 * S); Ell(Bh(0xF2C25A), x - 2 * S, y + .5f * S, 2.4f * S, 3 * S); Ell(Bh(0xF2C25A), x + w + 2 * S, y + .5f * S, 2.4f * S, 3 * S); }      // 还在往下展开：底下有个卷轴
             }
             if (d.Banner && op > .2f)
@@ -262,8 +309,8 @@ namespace CnyDesk
             }
             if (d.Fu && op > .6f && fade > .5f)
             {
-                float k = EaseOutBack((op - .6f) / .4f), r = d.FuS * .5f; Dirty(d.FuX, d.FuY, d.FuS * .78f); var st = g.Save(); g.TranslateTransform(d.FuX, d.FuY); float a = sim.FuAng; g.RotateTransform(a); float wob = 1 + .12f * (float)Math.Sin(Math.PI * ((a % 180) / 180)); g.ScaleTransform(k * wob, k * wob);
-                g.RotateTransform(45); g.FillRectangle(Bh(0xC2202A), -r, -r, r * 2, r * 2); float m = r * .86f; g.DrawPolygon(P(H(0xF2C25A), Math.Max(1, 1.2f * S)), Pts(new[] { -m, -m, m, -m, m, m, -m, m })); g.RotateTransform(-45); Gold("福", r * 1.42f, 0, r * .02f); g.Restore(st);
+                float k = EaseOutBack((op - .6f) / .4f), r = d.FuS * .5f; Dirty(d.FuX, d.FuY, d.FuS * .78f); KeyStart(d.FuX, d.FuY); Key(k, .002f); Key(sim.FuAng, .1f); Key(d.FuS, .05f); int how = Look(ref d.Pic); if (how == 0) return; if (how == 1) BakeStart(d.FuX - d.FuS, d.FuY - d.FuS, d.FuX + d.FuS, d.FuY + d.FuS); var st = g.Save(); g.TranslateTransform(d.FuX, d.FuY); float a = sim.FuAng; g.RotateTransform(a); float wob = 1 + .12f * (float)Math.Sin(Math.PI * ((a % 180) / 180)); g.ScaleTransform(k * wob, k * wob);
+                g.RotateTransform(45); g.FillRectangle(Bh(0xC2202A), -r, -r, r * 2, r * 2); float m = r * .86f; g.DrawPolygon(P(H(0xF2C25A), Math.Max(1, 1.2f * S)), Pts(new[] { -m, -m, m, -m, m, m, -m, m })); g.RotateTransform(-45); Gold("福", r * 1.42f, 0, r * .02f); g.Restore(st); if (how == 1) BakeEnd(d.Pic);
             }
         }
 
@@ -271,7 +318,13 @@ namespace CnyDesk
         static void DrawCracker(Cracker c)
         {
             if (c.State == 3 || c.N <= 0) return; if (!Vis(c.X, c.Y + c.Len / 2, c.Len)) return; int left = c.Left; float ease = c.State == 0 ? EaseOutBack(c.Show) : 1, u = S * (c.Pole != null ? sim.PetK : 1);
-            var a = c.At(0); var e = c.At(Math.Max(1, left)); DirtyBox(Math.Min(a.X, e.X) - 16 * u, a.Y - 8 * u, Math.Max(a.X, e.X) + 18 * u, e.Y + 22 * u); Line(P(H(0x6E1A1A), 1.6f * u), a.X, a.Y - 3 * u, e.X, e.Y);
+            var a = c.At(0); var e = c.At(Math.Max(1, left)); DirtyBox(Math.Min(a.X, e.X) - 16 * u, a.Y - 8 * u, Math.Max(a.X, e.X) + 18 * u, e.Y + 22 * u);
+            int how = 2; if (c.State == 0 && c.Pole == null)      // 挂着没点：跟灯笼一样留图
+            {
+                KeyStart(c.X, c.Y); Key(ease, .002f); Key(left, 0); Key(c.N, 0); Key(u, .001f); Key(c.Len, .05f); Key(c.Ang, Tiny / (c.Len * 1.2f + 1)); how = Look(ref c.Pic); if (how == 0) return;
+                if (how == 1) BakeStart(c.X - c.Len - 30 * u, c.Y - 20 * u, c.X + c.Len + 30 * u, c.Y + c.Len + 40 * u);
+            }
+            Line(P(H(0x6E1A1A), 1.6f * u), a.X, a.Y - 3 * u, e.X, e.Y);
             int show = (int)(left * ease);
             for (int i = 0; i < show; i++)
             {
@@ -287,6 +340,7 @@ namespace CnyDesk
                 var f = c.FuseTip(S); var b = c.At(c.N); float k = c.State == 1 ? Math.Min(1, c.T / .8f) : 0, fx = f.X + (b.X - f.X) * k, fy = f.Y + (b.Y - f.Y) * k; Curve(P(H(0xCFC3B2), 1.5f * u), b.X, b.Y, (b.X + fx) / 2 + 3 * u * (1 - k), (b.Y + fy) / 2, fx, fy);
                 if (c.State == 1) AddHalo(fx, fy, 11 * S, 0xFFD890, 1, true);
             }
+            if (how == 1) BakeEnd(c.Pic);
         }
 
         // ================= 烟花筒 =================

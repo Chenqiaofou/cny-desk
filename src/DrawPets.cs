@@ -14,17 +14,34 @@ namespace CnyDesk
         static PointF[] Pts(float[] a) { var p = new PointF[a.Length / 2]; for (int i = 0; i < p.Length; i++) p[i] = new PointF(a[i * 2], a[i * 2 + 1]); return p; }
         static void Blob(Brush b, Pen o, params float[] xy) { gp.Reset(); gp.FillMode = FillMode.Winding; gp.AddClosedCurve(Pts(xy), .5f); if (o != null) g.DrawPath(o, gp); if (b != null) g.FillPath(b, gp); }
         static void Curve(Pen p, params float[] xy) { gp.Reset(); gp.AddCurve(Pts(xy), .5f); g.DrawPath(p, gp); }
-        static void Oval(Brush b, Pen o, float cx, float cy, float rx, float ry) { if (o != null) g.DrawEllipse(o, cx - rx, cy - ry, rx * 2, ry * 2); g.FillEllipse(b, cx - rx, cy - ry, rx * 2, ry * 2); }
+        // 带边的椭圆：里面盖得住的时候，先用边的颜色填一个大一圈的，再填里面。看着跟描边一样，快三倍（细长的不行，两头会不一样粗）
+        static void Oval(Brush b, Pen o, float cx, float cy, float rx, float ry)
+        {
+            if (o != null) { var sb = b as SolidBrush; if (sb != null && sb.Color.A == 255 && rx < ry * 3 && ry < rx * 3) { float w = o.Width / 2; g.FillEllipse(B(o.Color), cx - rx - w, cy - ry - w, (rx + w) * 2, (ry + w) * 2); } else g.DrawEllipse(o, cx - rx, cy - ry, rx * 2, ry * 2); }
+            g.FillEllipse(b, cx - rx, cy - ry, rx * 2, ry * 2);
+        }
         static readonly Dictionary<int, GraphicsPath> clouds = new Dictionary<int, GraphicsPath>();
+        static readonly Dictionary<GraphicsPath, PointF[]> cloudPts = new Dictionary<GraphicsPath, PointF[]>(); static readonly Dictionary<PointF[], Dictionary<int, GraphicsPath>> cloudOuts = new Dictionary<PointF[], Dictionary<int, GraphicsPath>>();
         // 云朵一样的卷边（羊毛、卷发、祥云）
         static GraphicsPath Cloud(int id, float cx, float cy, float rx, float ry, int n, float amp)
         {
             GraphicsPath q; if (clouds.TryGetValue(id, out q)) return q;
             var p = new PointF[n * 7];
             for (int i = 0; i < p.Length; i++) { double a = Math.PI * 2 * i / p.Length; float r = 1 + amp * (float)Math.Abs(Math.Sin(a * n / 2)); p[i] = new PointF(cx + rx * r * (float)Math.Cos(a), cy + ry * r * (float)Math.Sin(a)); }
-            q = new GraphicsPath(FillMode.Winding); q.AddPolygon(p); clouds[id] = q; return q;
+            q = new GraphicsPath(FillMode.Winding); q.AddPolygon(p); clouds[id] = q; cloudPts[q] = p; cloudOuts[p] = new Dictionary<int, GraphicsPath>(); return q;
         }
-        static void CloudFill(Brush b, Pen o, GraphicsPath q) { if (o != null) g.DrawPath(o, q); g.FillPath(b, q); }
+        // 卷边的描边特别慢（七八十个拐角）：跟椭圆一样，先填一个往外扩了半个线宽的，再填本体
+        static void CloudFill(Brush b, Pen o, GraphicsPath q) { if (o != null) g.FillPath(B(o.Color), CloudOut(q, o.Width / 2)); g.FillPath(b, q); }
+        static GraphicsPath CloudOut(GraphicsPath q, float w)
+        {
+            var p = cloudPts[q]; var all = cloudOuts[p]; int key = (int)(w * 32); GraphicsPath o; if (all.TryGetValue(key, out o)) return o; int n = p.Length; var r = new PointF[n];
+            for (int i = 0; i < n; i++)      // 每个点沿着两边的平分线往外挪，两条边就都正好外移 w
+            {
+                PointF a = p[(i + n - 1) % n], c = p[i], d = p[(i + 1) % n]; double ax = c.Y - a.Y, ay = a.X - c.X, bx = d.Y - c.Y, by = c.X - d.X, la = Math.Sqrt(ax * ax + ay * ay), lb = Math.Sqrt(bx * bx + by * by); ax /= la; ay /= la; bx /= lb; by /= lb;
+                double k = w / (1 + ax * bx + ay * by); r[i] = new PointF(c.X + (float)((ax + bx) * k), c.Y + (float)((ay + by) * k));
+            }
+            o = new GraphicsPath(FillMode.Winding); o.AddPolygon(r); all[key] = o; return o;
+        }
         static Color H(int rgb) { return Color.FromArgb((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255); }
         static Color HA(int rgb, float a) { return Color.FromArgb((int)(Sim.Clamp(a, 0, 1) * 255), (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255); }
         static SolidBrush Bh(int rgb) { return B(H(rgb)); }
@@ -367,7 +384,22 @@ namespace CnyDesk
         static void DrawPet(Pet p, Sim s)
         {
             float u = p.U, r = Math.Max(p.H, p.W) * 1.25f + (p.Umb ? 40 * u : 0) + (p.Prop == Prop.Pole ? 60 * u : 0) + (p.Kind == 4 ? 60 * u : 0); if (!Vis(p.X, p.Bottom - p.H * .5f, r)) return;
-            Dirty(p.X, p.Bottom - p.HopY - p.H * .55f, r);
+            Dirty(p.X, p.Bottom - p.HopY - p.H * .55f, r); if (!Still(p)) { PetArt(p, s); return; }
+            KeyStart(p.X, p.Bottom); float e = Tiny / u, reach = Rig.Reach[p.Kind], tall = Rig.H[p.Kind]; var c = p.Cur; Key(p.Kind * 100 + p.Var, 0); Key((int)p.Prop * 1000 + EyeOf(p) * 20 + MouthOf(p), 0); Key((p.Act == Act.Freeze ? 1 : 0) + (p.HappyT > 0 ? 2 : 0), 0); Key(u, .001f);
+            Key(c.FX, e / reach); Key(c.FY, e / reach); Key(c.BX, e / reach); Key(c.BY, e / reach); Key(c.Ear, e / 30); Key(c.Lean, e / tall); Key(c.Crouch, e / 12); Key(c.HeadTilt, e / 26); Key(c.HeadDY, e); Key(c.LookX, e / 2.6f); Key(c.LookY, e / 2.4f); Key(c.Hop, e); Key(c.Sit, e / 14);
+            Key(p.Turn, e / 20); Key(p.Sq, e / (tall * .17f)); Key(p.HopY, Tiny); Key(p.Tilt, e / tall); Key(p.Sway, e / 12); Key(p.WalkAmp, e / 6); if (p.WalkAmp > e / 6) Key(p.Walk, .05f); if (p.Prop == Prop.Lantern) Key((float)Math.Sin(p.PropT * 3), e / 1.8f);
+            int how = Look(ref p.Pic); if (how == 0) return; if (how == 1) BakeStart(p.X - r, p.Bottom - p.HopY - p.H * .55f - r, p.X + r, p.Bottom - p.HopY - p.H * .55f + r); PetArt(p, s); if (how == 1) BakeEnd(p.Pic);
+        }
+        // 这会儿的样子是不是只由姿势决定：没在走、没在抖、没冒汗，手里的东西也不会自己动
+        static bool Still(Pet p)
+        {
+            if (p.State != 1 || p.Kind == 3 || p.Kind == 4 || p.Kind == 8 || p.Umb || p.Speed > 0 || p.HopV != 0 || p.Angry > 0 || p.Sweat > .05f || p.Soot > 0 || p.Fluff > 0) return false;
+            switch (p.Prop) { case Prop.None: case Prop.Lantern: case Prop.Seeds: case Prop.Packet: case Prop.Money: case Prop.Ingot: case Prop.Dumpling: case Prop.Sparkler: case Prop.Popper: break; default: return false; }
+            return MouthOf(p) != 5 && !(p.Kind == 0 && p.HappyT > 0);
+        }
+        static void PetArt(Pet p, Sim s)
+        {
+            float u = p.U;
             if (p.State == 1 && p.Kind != 4) { float sh = 1 / (1 + p.HopY / (18 * u)); Ell(B((int)(46 * sh), 20, 10, 20), p.X, p.Bottom, p.W * .5f * sh, 3 * u * sh); }
             var st = g.Save(); g.TranslateTransform(p.X, p.Bottom); g.RotateTransform(p.Tilt * 57.3f); g.TranslateTransform(0, -p.HopY); float tn = p.Turn; if (Math.Abs(tn) < .42f) tn = tn < 0 ? -.42f : .42f;
             float air = p.State == 0 && !p.Umb ? Sim.Clamp(p.VY / (60 * s.S), 0, .16f) : 0; g.ScaleTransform(tn * u * (1 + .13f * p.Sq - air * .6f), u * (1 - .17f * p.Sq + air)); g.TranslateTransform(0, -p.Cur.Hop);

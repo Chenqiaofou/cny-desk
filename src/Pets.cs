@@ -49,7 +49,7 @@ namespace CnyDesk
         public float Goal = float.NaN, GoSpeed; public int Gait;        // 0 走 1 跑 2 踮脚 3 倒退
         public Scene Scene; public float Think = 1, IdleT;
         public float HopY, HopV, HeldT, AlarmT, CoverT, Soot, Angry, Sweat, Fluff, FluffT, Blink, BlinkIn = 2, LookT, HappyT, StillT, Alpha = 1;
-        public PointF LookP; public float Sway, SwayV; public int Clicks; public float ClickT = 9, RevengeT = -1, TalkT;
+        public PointF LookP; public float Sway, SwayV; public int Clicks; public float ClickT = 9, RevengeT = -1, TalkT; public object Pic;
         public bool Arrived { get { return float.IsNaN(Goal); } }
         public void Do(Act a, float len) { if (Act != a) { Act = a; ActT = 0; } ActLen = len <= 0 ? 0 : ActT + len; }
         public void Do(Act a) { Do(a, 0); }

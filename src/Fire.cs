@@ -33,7 +33,7 @@ namespace CnyDesk
     // 一挂鞭炮。State: 0 挂着 1 引线在烧 2 正在炸 3 炸完了等着重新挂
     public class Cracker
     {
-        public long WinId; public float X, Y, Len, Ang, AngV, T, Burn, Show; public int State, N, Z; public bool Vis; public Pet Pole;
+        public long WinId; public float X, Y, Len, Ang, AngV, T, Burn, Show; public int State, N, Z; public bool Vis; public Pet Pole; public object Pic;
         public int Left { get { return State == 3 ? 0 : Math.Max(0, N - (int)Burn); } }
         public PointF At(float i)          // 第 i 节（从上往下数）的位置
         {
