@@ -20,6 +20,7 @@ typealias Raw = UnsafeMutableRawPointer
 let supportDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(ProcessInfo.processInfo.environment["CNY_DIR"] ?? "CnyDesk")
 let hiddenTest = ProcessInfo.processInfo.environment["CNY_HIDDEN"] != nil      // 自检时把所有窗口压到壁纸后面跑，不打扰人
 let behind = NSWindow.Level(Int(CGWindowLevelForKey(.minimumWindow)))      // 要用最低的一层：新系统的壁纸比 desktopWindow 还低两级，只减 1 会露在壁纸上面、小组件下面
+let soakTest = hiddenTest && ProcessInfo.processInfo.environment["CNY_SOAK"] != nil
 func nowMs() -> Double { CACurrentMediaTime() * 1000 }
 
 // ---- .NET 运行时 ----
@@ -208,8 +209,9 @@ final class PanelView: NSView {
 final class ControlPanel: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     static let size = CGSize(width: 440, height: 702)
     let win: NSWindow, view: PanelView; private var canvas: Canvas?, timer: Timer?, last = 0.0, edits: [NSTextField] = [], saveAt = 0.0, dark: Bool?, beat = 0
+    static func fit(_ s: NSScreen?) -> CGFloat { min(1, ((s ?? NSScreen.screens[0]).visibleFrame.height - 16) / size.height) }      // 屏幕矮就整体缩小一点
     override init() {
-        let room = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame.height - 16, k = min(1, room / Self.size.height), size = CGSize(width: Self.size.width * k, height: Self.size.height * k)      // 屏幕矮就整体缩小一点
+        let k = Self.fit(NSScreen.main), size = CGSize(width: Self.size.width * k, height: Self.size.height * k)
         win = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
         view = PanelView(frame: CGRect(origin: .zero, size: size)); super.init()
         win.title = "除夕桌面"; win.titlebarAppearsTransparent = true; win.titleVisibility = .hidden; win.isReleasedWhenClosed = false; win.delegate = self; win.isMovableByWindowBackground = false; win.tabbingMode = .disallowed
@@ -220,6 +222,9 @@ final class ControlPanel: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         }
     }
     func show() {
+        // 换过分辨率：按现在的屏幕重新定大小，整个窗口都要看得到
+        let scr = win.isVisible ? win.screen : NSScreen.main, k = Self.fit(scr); if abs(k - view.k) > 0.01 { view.k = k; win.setContentSize(CGSize(width: Self.size.width * k, height: Self.size.height * k)); canvas = nil; for t in edits { t.font = .systemFont(ofSize: 13.5 * k) }; win.center() }
+        if let v = scr?.visibleFrame, !win.isVisible, win.frame.minY < v.minY || win.frame.maxY > v.maxY + 1 { win.center() }
         var b = [UInt8](repeating: 0, count: 200); for t in edits { _ = core.getCouplet(Int32(t.tag), &b, 200); t.stringValue = String(cString: b); _ = core.getCouplet(Int32(t.tag + 3), &b, 200); t.placeholderString = String(cString: b) }
         dark = nil; paint(); if hiddenTest { win.level = behind; win.orderFrontRegardless() } else { NSApp.activate(ignoringOtherApps: true); win.makeKeyAndOrderFront(nil) }
         if timer == nil { let t = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.step() }; RunLoop.main.add(t, forMode: .common); timer = t }
@@ -296,6 +301,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func place() { for o in overlays { o.place(desktopOnly: core.flag(1) == 1, autoHide: core.flag(2) == 1); if core.flag(0) == 1 { o.panel.orderFrontRegardless() } else { o.panel.orderOut(nil) } } }
     private func startLink() {
         link?.invalidate(); link = nil; core.resume(); lastTick = nowMs(); guard core.flag(0) == 1, let s = NSScreen.screens.first else { return }
+        if soakTest { if soak == nil { nap = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical], reason: "长跑自检"); let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.frame() }; t.tolerance = 0; RunLoop.main.add(t, forMode: .common); soak = t }; return }
         let l = s.displayLink(target: self, selector: #selector(tick)); l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60); l.add(to: .main, forMode: .common); link = l
     }
     private func woke() { lastScan = 0; if nowMs() - lastTick > 1000 { startLink() } }
@@ -308,7 +314,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     // ---- 一帧 ----
-    @objc private func tick(_ l: CADisplayLink) {
+    @objc private func tick(_ l: CADisplayLink) { frame() }
+    private var soak: Timer?, nap: NSObjectProtocol?      // 长跑自检：用普通定时器叫画面，屏幕休眠了也接着跑
+    private func frame() {
         beat &+= 1; if out.divider == 2 && beat % 2 == 1 { return }
         let now = nowMs(); if lastTick > 0 { let g = now - lastTick; gapMax = max(gapMax, g); if g > (out.divider == 2 ? 55 : 38) { late += 1 } }; lastTick = now; scan(now)
         let seen = overlays.filter(\.visible); if seen.isEmpty { core.resume(); setClickable(false); speaker.step(1.0 / 60); return }      // 全屏看视频、锁屏时什么都不画

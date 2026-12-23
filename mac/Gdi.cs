@@ -213,11 +213,52 @@ namespace System.Drawing
             CFRelease(cs); CFRelease(d); CFRelease(a); return l;
         }
         public static SizeF Measure(string s, Font f) { double a, d, l; IntPtr ln = Line(s, f); double w = CTLineGetTypographicBounds(ln, out a, out d, out l); CFRelease(ln); return new SizeF((float)w, (float)(f.Size * 1.32)); }
-        // 在当前坐标系（y 向下）里，左上角 (x, y) 画一行
-        public static void Draw(IntPtr ctx, string s, Font f, float x, float y)
+        // 字的轮廓。系统会给每个角度、每个大小的字各存一张小图，晃来晃去的字一分钟能攒出几千张，
+        // 所以转着的、正在变大变小的字按轮廓画，不进系统那个缓存。彩色表情没有轮廓，返回 0，还走老办法
+        [DllImport(CT)] static extern IntPtr CTLineGetGlyphRuns(IntPtr l);
+        [DllImport(CT)] static extern long CTRunGetGlyphCount(IntPtr r);
+        [DllImport(CT)] static extern IntPtr CTRunGetAttributes(IntPtr r);
+        [DllImport(CT)] static extern void CTRunGetGlyphs(IntPtr r, CFRange q, [Out] ushort[] g);
+        [DllImport(CT)] static extern void CTRunGetPositions(IntPtr r, CFRange q, [Out] CG.Pt[] p);
+        [DllImport(CT)] static extern uint CTFontGetSymbolicTraits(IntPtr f);
+        [DllImport(CT)] static extern IntPtr CTFontCreatePathForGlyph(IntPtr f, ushort g, IntPtr m);
+        [DllImport(CF)] static extern long CFArrayGetCount(IntPtr a);
+        [DllImport(CF)] static extern IntPtr CFArrayGetValueAtIndex(IntPtr a, long i);
+        [DllImport(CF)] static extern IntPtr CFDictionaryGetValue(IntPtr d, IntPtr k);
+        [StructLayout(LayoutKind.Sequential)] struct CFRange { public long At, N; }
+        class Shape { public IntPtr Path; public float Asc, Desc; }
+        static readonly Dictionary<string, Shape> shapes = new Dictionary<string, Shape>();
+        static Shape ShapeOf(string s, Font f)
         {
+            string key = f.CT + "|" + s; Shape o; if (shapes.TryGetValue(key, out o)) return o;
+            if (shapes.Count > 200) { foreach (var v in shapes.Values) if (v.Path != IntPtr.Zero) CG.CGPathRelease(v.Path); shapes.Clear(); }
+            double a, d, l; IntPtr ln = Line(s, f); CTLineGetTypographicBounds(ln, out a, out d, out l); o = new Shape { Asc = (float)a, Desc = (float)d };
+            IntPtr path = CG.CGPathCreateMutable(), runs = CTLineGetGlyphRuns(ln), kFont = Marshal.ReadIntPtr(Sym(true, "kCTFontAttributeName")); bool color = false;
+            for (long i = 0; i < CFArrayGetCount(runs) && !color; i++)
+            {
+                IntPtr r = CFArrayGetValueAtIndex(runs, i), rf = CFDictionaryGetValue(CTRunGetAttributes(r), kFont); if (rf == IntPtr.Zero || (CTFontGetSymbolicTraits(rf) & (1u << 13)) != 0) { color = true; break; }
+                long n = CTRunGetGlyphCount(r); var gl = new ushort[n]; var ps = new CG.Pt[n]; CTRunGetGlyphs(r, new CFRange(), gl); CTRunGetPositions(r, new CFRange(), ps);
+                for (long j = 0; j < n; j++) { IntPtr gp = CTFontCreatePathForGlyph(rf, gl[j], IntPtr.Zero); if (gp == IntPtr.Zero) continue; var m = new CG.Mat(1, 0, 0, 1, ps[j].X, ps[j].Y); CG.CGPathAddPath(path, ref m, gp); CG.CGPathRelease(gp); }
+            }
+            CFRelease(ln); if (color) CG.CGPathRelease(path); else o.Path = path; shapes[key] = o; return o;
+        }
+
+        // 在当前坐标系（y 向下）里，左上角 (x, y) 画一行。live = 正在转、正在变大变小
+        public static void Draw(IntPtr ctx, string s, Font f, float x, float y, bool live)
+        {
+            float lh = f.Size * 1.32f;
+            if (live)
+            {
+                var o = ShapeOf(s, f);
+                if (o.Path != IntPtr.Zero)
+                {
+                    CG.CGContextTranslateCTM(ctx, x, y + (lh - (o.Asc + o.Desc)) / 2 + o.Asc); CG.CGContextScaleCTM(ctx, 1, -1); CG.CGContextBeginPath(ctx); CG.CGContextAddPath(ctx, o.Path);
+                    // 系统画字会加粗一点点，轮廓描一圈细边，跟它一样粗：不然车一停，字就忽然变粗
+                    CG.CGContextSetLineWidth(ctx, .25); CG.CGContextSetLineJoin(ctx, 1); CG.CGContextDrawPath(ctx, 3); return;
+                }
+            }
             double a, d, l; IntPtr ln = Line(s, f); CTLineGetTypographicBounds(ln, out a, out d, out l);
-            float lh = f.Size * 1.32f, basel = y + (lh - (float)(a + d)) / 2 + (float)a;
+            float basel = y + (lh - (float)(a + d)) / 2 + (float)a;
             CG.CGContextTranslateCTM(ctx, x, basel); CG.CGContextScaleCTM(ctx, 1, -1);
             CG.CGContextSetTextMatrix(ctx, new CG.Mat(1, 0, 0, 1, 0, 0)); CG.CGContextSetTextPosition(ctx, 0, 0);
             CTLineDraw(ln, ctx); CFRelease(ln);
@@ -253,6 +294,11 @@ namespace System.Drawing
         [DllImport(L)] public static extern void CGContextAddEllipseInRect(IntPtr c, Rect r);
         [DllImport(L)] public static extern void CGContextAddRect(IntPtr c, Rect r);
         [DllImport(L)] public static extern void CGContextFillPath(IntPtr c);
+        [DllImport(L)] public static extern void CGContextAddPath(IntPtr c, IntPtr p);
+        [DllImport(L)] public static extern void CGContextDrawPath(IntPtr c, int mode);
+        [DllImport(L)] public static extern IntPtr CGPathCreateMutable();
+        [DllImport(L)] public static extern void CGPathAddPath(IntPtr p, ref Mat m, IntPtr q);
+        [DllImport(L)] public static extern void CGPathRelease(IntPtr p);
         [DllImport(L)] public static extern void CGContextEOFillPath(IntPtr c);
         [DllImport(L)] public static extern void CGContextStrokePath(IntPtr c);
         [DllImport(L)] public static extern void CGContextClip(IntPtr c);
@@ -357,11 +403,13 @@ namespace System.Drawing
         {
             Ck(x, y); var lines = s.Split('\n'); var all = MeasureString(s, f, PointF.Empty, sf);
             float yy = y - (sf.LineAlignment == StringAlignment.Center ? all.Height / 2 : (sf.LineAlignment == StringAlignment.Far ? all.Height : 0));
+            bool live = Math.Abs(m[1]) + Math.Abs(m[2]) > 1e-4 || Math.Abs(m[0] - m[3]) > 1e-4 || Math.Abs(m[0] * 64 - Math.Round(m[0] * 64)) > .02;      // 平时的缩放都是整齐的数（1、1.5、2……）
             foreach (var ln in lines)
             {
                 var z = CGText.Measure(ln, f); float xx = x - (sf.Alignment == StringAlignment.Center ? z.Width / 2 : (sf.Alignment == StringAlignment.Far ? z.Width : 0));
                 Begin(); var sb = (SolidBrush)b; CG.CGContextSetRGBFillColor(c, sb.Color.R / 255.0, sb.Color.G / 255.0, sb.Color.B / 255.0, sb.Color.A / 255.0);
-                CGText.Draw(c, ln, f, xx, yy); End(); yy += z.Height;
+                if (live) CG.CGContextSetRGBStrokeColor(c, sb.Color.R / 255.0, sb.Color.G / 255.0, sb.Color.B / 255.0, sb.Color.A / 255.0);
+                CGText.Draw(c, ln, f, xx, yy, live); End(); yy += z.Height;
             }
         }
     }
