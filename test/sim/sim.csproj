@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>5</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Sim.cs;../../src/Fire.cs;../../src/Pets.cs;../../src/Fest.cs;../../src/Decor.cs;../../src/Px.cs;../../src/Draw.cs;../../src/DrawPets.cs;../../src/Wall.cs;../../src/Sound.cs;../../src/PanelUI.cs" />
+    <Compile Include="../../mac/Gdi.cs" />
+    <Compile Include="Test.cs;Film.cs;PanelTest.cs;Check.cs" />
+  </ItemGroup>
+</Project>
