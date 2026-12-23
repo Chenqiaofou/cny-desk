@@ -44,6 +44,7 @@ function Shot($name) {
   $g.Dispose(); $im.Dispose()
 }
 function Click($x, $y) { [W]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 250; [W]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero) }
+function Calm { Get-Process wsl -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 400 }      # Win11 测试机老弹 WSL 更新窗口，会盖住要点的地方、抢走回车
 function App { Get-Process CnyDesk -ErrorAction SilentlyContinue | Select-Object -First 1 }
 function Wins { $a = App; if (-not $a) { return @() }; [W]::All($a.Id).Trim() -split "`n" | ForEach-Object { $q = $_.Trim() -split '\|'; $r = $q[3] -split ','; [pscustomobject]@{ H = [IntPtr][int64]$q[0]; Vis = $q[1] -eq '1'; Title = $q[2]; X = [int]$r[0]; Y = [int]$r[1]; W = [int]$r[2]; B = [int]$r[3]; Ex = $q[4] } } }
 function ErrLog($when) { $f = "$env:APPDATA\CnyDesk\error.log"; if (Test-Path $f) { Say "  !! error.log（$when）"; Get-Content $f -Encoding utf8 | ForEach-Object { Say "     $_" }; Copy-Item $f (Join-Path $Out "error-$when.log"); $script:bad++; Remove-Item $f } }
@@ -103,6 +104,7 @@ if ($panel) {
 }
 
 Say '== 贺年图'
+Calm
 if ($panel) {
   $x = $cl[0] + [int](220 * $k); $y = $cl[1] + [int](665 * $k); Check '「存一张贺年图」点得到' ([W]::On($panel.H, $x, $y)); Click $x $y; Start-Sleep 5
   $card = Wins | Where-Object { $_.Vis -and $_.Title -match '贺年图|New Year card' } | Select-Object -First 1; Check '贺年图窗口开了' ([bool]$card) "$($card.X),$($card.Y) $($card.W)x$($card.B)"
@@ -111,7 +113,7 @@ if ($panel) {
     $pics = [Environment]::GetFolderPath('MyPictures'); $had = @(Get-ChildItem $pics -Filter *.png -ErrorAction SilentlyContinue).FullName
     [W]::SetForegroundWindow($card.H) | Out-Null; $cc = [W]::Client($card.H); Click ($cc[0] + [int](90 * $k)) ($cc[1] + $cc[3] - [int](58 * $k)); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('Hello from Windows'); Start-Sleep 2; Shot '贺年图-写了字'
     Set-Clipboard -Value " $([char]::ConvertFromUtf32(0x1F386))$([char]::ConvertFromUtf32(0x1F411))$([char]0x2764)$([char]0xFE0F)"; [System.Windows.Forms.SendKeys]::SendWait('^v'); Start-Sleep 2; Shot '贺年图-表情符号'
-    [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 5; Shot '贺年图-保存窗口'; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 4; Shot '贺年图-存好了'
+    Calm; [W]::SetForegroundWindow($card.H) | Out-Null; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 5; Shot '贺年图-保存窗口'; Calm; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 4; Shot '贺年图-存好了'
     $new = Get-ChildItem $pics -Filter *.png -ErrorAction SilentlyContinue | Where-Object { $had -notcontains $_.FullName } | Select-Object -First 1; Check '贺年图存进了“图片”文件夹' ([bool]$new) "$($new.Name)"
     if ($new) { $im = [System.Drawing.Image]::FromFile($new.FullName); Check '图是 1080x1440' ($im.Width -eq 1080 -and $im.Height -eq 1440) "$($im.Width)x$($im.Height)"; $im.Dispose(); Copy-Item $new.FullName (Join-Path $Out 'card.png') }
     [W]::PostMessageW($card.H, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; Start-Sleep 2; ErrLog '贺年图'; Check '关掉贺年图后程序还在' ([bool](App))
@@ -122,6 +124,7 @@ if ($panel) {
 }
 
 Say '== 改设置、桌面图标'
+Calm
 function Goods { $q = Get-ChildItem "$env:APPDATA\CnyDesk" -File -ErrorAction SilentlyContinue | Where-Object Name -notmatch 'log|tmp' | ForEach-Object { Get-Content $_.FullName } | Where-Object { $_ -match '^goods=' } | Select-Object -First 1; "$q" }
 if ($panel) {
   $x = $cl[0] + [int](373 * $k); $y = $cl[1] + [int](612 * $k); Check '「地上的烟花」那行点得到' ([W]::On($panel.H, $x, $y)); Click $x $y; Start-Sleep 3; Shot '烟花改成多'; Check '设置存下来了' ((Goods) -eq 'goods=3') (Goods)
