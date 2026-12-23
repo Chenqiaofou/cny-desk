@@ -83,24 +83,29 @@ namespace CnyDesk
         public Point PicAt { get { return new Point((int)Math.Round((FullW - IW) / 2 * K), (int)Math.Round(20 * K)); } }
     }
 
-    // 零点拜年的时候，小人旁边冒出一个“存张贺年图”，过一会儿自己没了
+    // 零点拜年的时候，小人旁边冒出一个“存张贺年图”。烟花还在放就一直在，整段放完再留 15 秒
     public partial class Sim
     {
-        public float CardT = -1, CardX, CardY; public bool CardWanted; public static readonly object CardTok = new object(); public const float CardLife = 16, CardH = 32;
+        public float CardT = -1, CardLeft, CardX, CardY; Scene cardScene; public bool CardWanted; public static readonly object CardTok = new object(); public const float CardStay = 15, CardH = 32;      // CardT = 出来多久了（-1 没有），CardLeft = 还剩几秒
         public static string CardLabel { get { return Lang.T("存张贺年图", "Save a New Year card"); } } public static float CardW { get { return Lang.Zh ? 130 : 190; } }
-        void OfferCard(float left, float right, float ground)
+        void OfferCard(Scene sc, float left, float right, float ground)
         {
-            if (!Play) return; CardT = 0; float half = (CardW / 2 + 22) * S; CardY = ground - 40 * S; CardX = right + half; bool table = ShowTable && Math.Abs(CardX - TableX) < half + 80 * S; if (table || CardX + half > Main.Right) CardX = left - half; CardX = Clamp(CardX, Main.Left + half, Main.Right - half);
+            if (!Play) return; CardT = 0; CardLeft = CardStay; cardScene = sc; float half = (CardW / 2 + 22) * S; CardY = ground - 40 * S; CardX = right + half; bool table = ShowTable && Math.Abs(CardX - TableX) < half + 80 * S; if (table || CardX + half > Main.Right) CardX = left - half; CardX = Clamp(CardX, Main.Left + half, Main.Right - half);
         }
-        public bool CardHit(PointF p) { return CardT > .1f && CardT < CardLife && Math.Abs(p.X - CardX) < (CardW / 2 + 3) * S && Math.Abs(p.Y - CardY) < (CardH / 2 + 4) * S; }
-        void StepCard(float sec) { if (CardT < 0) return; if (CardT < 1 || CardT > CardLife - .5f || !CardHit(Cursor)) CardT += sec; if (CardT > CardLife) CardT = -1; }      // 鼠标停在上面时不消失
+        public bool CardHit(PointF p) { return CardT > .1f && Math.Abs(p.X - CardX) < (CardW / 2 + 3) * S && Math.Abs(p.Y - CardY) < (CardH / 2 + 4) * S; }
+        void StepCard(float sec)
+        {
+            if (CardT < 0) return; CardT += sec; if (cardScene != null && !cardScene.Over) return;      // 这一段还没完：不倒数
+            cardScene = null; if (CardLeft < .5f || !CardHit(Cursor)) CardLeft -= sec; if (CardLeft <= 0) NoCard();      // 鼠标停在上面时不消失
+        }
+        void NoCard() { CardT = -1; cardScene = null; }
     }
 
     public static partial class Draw
     {
         static void DrawCardBtn()
         {
-            float t = sim.CardT, a = Math.Min(1, Math.Min(t * 5, (Sim.CardLife - t) * 3)), pop = EaseOutBack(Math.Min(1, t * 2.6f)), w = Sim.CardW * S, h = Sim.CardH * S; if (a <= 0 || !Vis(sim.CardX, sim.CardY, w)) return; DirtyBox(sim.CardX - w * .6f, sim.CardY - h * .8f, sim.CardX + w * .6f, sim.CardY + h * .9f); bool hot = sim.CardHit(sim.Cursor);
+            float t = sim.CardT, a = Math.Min(1, Math.Min(t * 5, sim.CardLeft * 3)), pop = EaseOutBack(Math.Min(1, t * 2.6f)), w = Sim.CardW * S, h = Sim.CardH * S; if (a <= 0 || !Vis(sim.CardX, sim.CardY, w)) return; DirtyBox(sim.CardX - w * .6f, sim.CardY - h * .8f, sim.CardX + w * .6f, sim.CardY + h * .9f); bool hot = sim.CardHit(sim.Cursor);
             var st = g.Save(); g.TranslateTransform(sim.CardX, sim.CardY + (float)Math.Sin(t * 2.6f) * 1.6f * S); g.ScaleTransform(.6f + .4f * pop, .6f + .4f * pop); Rounded(B(HA(0x000000, .2f * a)), null, -w / 2, -h / 2 + 2 * S, w, h, h / 2); Rounded(B(HA(hot ? 0xE2343E : 0xC8222C, a)), P(HA(0xF2C25A, a), 1.5f * S), -w / 2, -h / 2, w, h, h / 2);
             // 小图标：一张竖着的画
             float ix = -w / 2 + 22 * S; Rounded(B(HA(0xFFE9B0, a)), null, ix - 6.5f * S, -9 * S, 13 * S, 18 * S, 2 * S); g.FillRectangle(B(HA(0x232A66, a)), ix - 4.8f * S, -7.3f * S, 9.6f * S, 14.6f * S); Star(ix + .4f * S, -2.6f * S, 4 * S, .4f, 8, 0, B(HA(0xFFC052, a))); Ell(B(HA(0xF4F7FF, a)), ix, 7 * S, 4.8f * S, 2.4f * S);

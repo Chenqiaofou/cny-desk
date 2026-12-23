@@ -200,7 +200,7 @@ namespace CnyDesk
         public void EndScenes()
         {
             foreach (var s in Scenes.ToArray()) Finish(s);
-            line.Clear(); Scenes.Clear(); Guests.Clear(); Tubes.RemoveAll(t => !t.Stay || t.State != 1); TheCart = null; Crackers.RemoveAll(c => c.Pole != null);
+            line.Clear(); Scenes.Clear(); Guests.Clear(); NoCard(); Tubes.RemoveAll(t => !t.Stay || t.State != 1); TheCart = null; Crackers.RemoveAll(c => c.Pole != null);
         }
         public void EndScene(string name) { foreach (var s in Scenes.ToArray()) if (s.Name == name) Finish(s); Scenes.RemoveAll(s => s.Over); }
         float Sec = 1f / 60;      // 这一帧有多长（秒）：剧情里自己数时间都用它，30 帧和 60 帧才一样快

@@ -559,7 +559,7 @@ namespace CnyDesk
             downPos = p; moved = false; Cursor = p;
             hist.Clear(); hist.Add(new KeyValuePair<long, PointF>(ms, p));
             var o = HitObject(p);
-            if (o == CardTok) { CardWanted = true; CardT = -1; return; }
+            if (o == CardTok) { CardWanted = true; NoCard(); return; }
             var pet = o as Pet; var pk = o as Packet; var tube = o as Tube; var cr = o as Cracker;
             if (pet != null)
             {

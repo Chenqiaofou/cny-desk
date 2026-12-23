@@ -571,7 +571,7 @@ namespace CnyDesk
         public void StartMidnight()
         {
             if (Grounds.Count == 0) return;
-            foreach (var s in Scenes.ToArray()) Finish(s); Scenes.RemoveAll(s => s.Over); line.Clear(); CountNum = -1;
+            foreach (var s in Scenes.ToArray()) Finish(s); Scenes.RemoveAll(s => s.Over); line.Clear(); CountNum = -1; NoCard();      // 又点了一次“重看零点”：旧按钮先收掉
             var sc = Begin("零点", true); sc.It = MidnightRun(sc); sc.OnEnd = delegate { LanternBoost = 0; BigTextT = -1; };
         }
         IEnumerator<float> MidnightRun(Scene sc)
@@ -596,7 +596,7 @@ namespace CnyDesk
             }
             for (int i = 0; i < row.Count; i++) if (Here(sc, row[i])) { row[i].Dir = i < row.Count / 2f ? 1 : -1; row[i].Again(Act.Bow, 0); }
             if (row.Count > 0 && Here(sc, row[row.Count / 2])) Say(row[row.Count / 2], Lang.T("给大家拜年啦！", "Happy New Year, everyone!"), 2.6f);
-            { float half = row.Count == 0 ? 0 : (row.Count - 1) / 2f * gap + 30 * S; OfferCard(mid - half, mid + half, g.Top); }
+            { float half = row.Count == 0 ? 0 : (row.Count - 1) / 2f * gap + 30 * S; OfferCard(sc, mid - half, mid + half, g.Top); }
             yield return 4.6f; float left = 0;
             while (ShowOn && left < 40)
             {
