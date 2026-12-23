@@ -53,6 +53,32 @@ namespace CnyDesk
                 Ok(fit == w.Length, "长短句子的红纸都在两条春联中间 " + fit + "/" + w.Length); c.Wish = ""; int dif = 0; for (int i = 0; i < a0.Length; i++) if (a0[i] != c.Out[i]) dif++; Ok(dif == 0, "删掉自己写的，回到默认那句"); c.Shuffle(6); dif = 0; for (int i = 0; i < a0.Length; i++) if (a0[i] != c.Out[i]) dif++; Ok(dif > a0.Length / 40, "点一下换一张：变了 " + (100.0 * dif / a0.Length).ToString("0") + "%"); int clear = 0; foreach (int v in c.Out) if ((uint)v >> 24 != 255) clear++; Ok(clear == 0, "整张不透明"); Ok(GreetCard.FileName.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) < 0 && GreetCard.FileName.IndexOf(':') < 0, "默认文件名 " + GreetCard.FileName);
             }
         }
+        // 假装是 Windows：字体里没有的字、看不见的符号，画出来都是方框；表情字体只有单色的，也不会把几个人拼起来
+        static int fakeBoxes; static readonly List<string> fakeSaid = new List<string>();
+        static string FakeWin(string s, string font)
+        {
+            var o = new System.Text.StringBuilder(); bool emo = font.StartsWith("Segoe UI Emoji"), sym = font.StartsWith("Segoe UI Symbol");
+            for (int i = 0; i < s.Length; i++)
+            {
+                int c = char.IsSurrogatePair(s, i) ? char.ConvertToUtf32(s, i++) : s[i]; bool pic = c >= 0x1F000 || c >= 0x2600 && c <= 0x27BF, no = c >= 0xFE00 && c <= 0xFE0F || c >= 0x200B && c <= 0x200F || c == 0x20E3 || c == 0x2FE3 || c >= 0x1FA00 || c == 0x1F8FF || pic && !emo && !(sym && c < 0x10000);
+                if (no) { o.Append('▯'); fakeBoxes++; } else o.Append(pic ? "◆●▲■"[c % 4].ToString() : char.ConvertFromUtf32(c));
+            }
+            fakeSaid.Add(s); return o.ToString();
+        }
+        static void EmojiCheck()
+        {
+            Console.WriteLine("== 贺年图里的表情（假 Windows）"); var c = new GreetCard(5); int bad = 0; string why = "";
+            Func<string, int[]> draw = q => { c.Wish = q; c.Wish = "x"; fakeBoxes = 0; fakeSaid.Clear(); c.Wish = q; if (fakeBoxes > 0) { bad++; why += " “" + q + "”"; } return (int[])c.Out.Clone(); }; Func<string, string, bool> same = (p, q) => { var a = draw(p); var b = draw(q); for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false; return true; };
+            System.Drawing.CGText.Fake = FakeWin; Draw.ForgetMarks();
+            try
+            {
+                Ok(same("Hello from Windows 🎆🐑❤️", "Hello from Windows 🎆🐑❤"), "看不见的符号没画出来"); Ok(same("好👍🏽呀", "好👍呀"), "带肤色的画成不带肤色的"); Ok(same("我们👨‍👩‍👧一家", "我们👨👩👧一家"), "一家三口拆成三个人"); Ok(same("新年好\U0001FAE9", "新年好"), "电脑里没有的表情跳过"); Ok(same("1️⃣ 月", "1 月"), "按键数字画成数字"); Ok(same("\U0001FAE9\u200D", ""), "一个都画不出来：用默认那句");
+                draw("Hello from Windows 🎆🐑❤️"); int serif = 0; foreach (var q in fakeSaid) if (q == "Hello from Windows") serif++; Ok(serif > 0 && !fakeSaid.Exists(q => q.Contains("Hello") && q.Contains("🎆")), "字和表情分开画"); foreach (var q in new[] { "🇨🇳加油", "👩🏻‍🚀🏳️‍🌈☺️", new string('福', 20) + "🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉", "©️2027 ★ →", "\uD83C", "🎆", "🧧恭喜🧧发财🧧" }) draw(q); Ok(bad == 0, "图上没有方框" + why);
+            }
+            finally { System.Drawing.CGText.Fake = null; Draw.ForgetMarks(); }
+            // 换回 Mac：还是彩色的；前面的字跟没有表情时用同一种字体
+            Func<string, int> hues = q => { c.Wish = "　"; c.Wish = q; int n = 0; for (int y = 540; y < 670; y++) for (int x = 200; x < 880; x++) { int v = c.Out[y * GreetCard.W + x], b = v & 255, r = (v >> 16) & 255; if (b > r + 30 && b > 130) n++; } return n; }; int blue = hues("新年好💙💙"), none = hues("新年好"); Ok(blue > 800 && none < 50, "Mac 上还是彩色的 " + blue + "（没表情时 " + none + "）");
+        }
         static void Cards(string[] a)
         {
             int n = a.Length > 1 ? int.Parse(a[1]) : 1, seed = a.Length > 2 ? int.Parse(a[2]) : 1; string l = Lang.T("zh", "en");
