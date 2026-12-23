@@ -110,10 +110,14 @@ if ($panel) {
     Check '贺年图窗口整个在屏幕里' ($card.Y -ge -8 -and $card.Y + $card.B -le $wa.Bottom + 8) "底边 $($card.Y + $card.B)，工作区到 $($wa.Bottom)"; Shot '贺年图'
     $pics = [Environment]::GetFolderPath('MyPictures'); $had = @(Get-ChildItem $pics -Filter *.png -ErrorAction SilentlyContinue).FullName
     [W]::SetForegroundWindow($card.H) | Out-Null; $cc = [W]::Client($card.H); Click ($cc[0] + [int](90 * $k)) ($cc[1] + $cc[3] - [int](58 * $k)); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('Hello from Windows'); Start-Sleep 2; Shot '贺年图-写了字'
+    Set-Clipboard -Value " $([char]::ConvertFromUtf32(0x1F386))$([char]::ConvertFromUtf32(0x1F411))$([char]0x2764)$([char]0xFE0F)"; [System.Windows.Forms.SendKeys]::SendWait('^v'); Start-Sleep 2; Shot '贺年图-表情符号'
     [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 5; Shot '贺年图-保存窗口'; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 4; Shot '贺年图-存好了'
     $new = Get-ChildItem $pics -Filter *.png -ErrorAction SilentlyContinue | Where-Object { $had -notcontains $_.FullName } | Select-Object -First 1; Check '贺年图存进了“图片”文件夹' ([bool]$new) "$($new.Name)"
     if ($new) { $im = [System.Drawing.Image]::FromFile($new.FullName); Check '图是 1080x1440' ($im.Width -eq 1080 -and $im.Height -eq 1440) "$($im.Width)x$($im.Height)"; $im.Dispose(); Copy-Item $new.FullName (Join-Path $Out 'card.png') }
     [W]::PostMessageW($card.H, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; Start-Sleep 2; ErrLog '贺年图'; Check '关掉贺年图后程序还在' ([bool](App))
+    $mb = { [int]((Get-Process CnyDesk | Measure-Object WorkingSet64 -Sum).Sum / 1MB) }; $m0 = & $mb
+    1..10 | ForEach-Object { Click $x $y; Start-Sleep 2; $c = Wins | Where-Object { $_.Vis -and $_.Title -match '贺年图|New Year card' } | Select-Object -First 1; if ($c) { [W]::PostMessageW($c.H, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }; Start-Sleep 1 }
+    Start-Sleep 4; $m1 = & $mb; Check '贺年图开关 10 次，内存没多占' ($m1 - $m0 -lt 40) "$m0 MB → $m1 MB"
   }
 }
 
