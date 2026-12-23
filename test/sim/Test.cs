@@ -26,7 +26,7 @@ namespace CnyDesk
         public static string Out = "out";
         static int Main(string[] a)
         {
-            System.IO.Directory.CreateDirectory(Out); string m = a.Length > 0 ? a[0] : "cast";
+            System.IO.Directory.CreateDirectory(Out); string m = a.Length > 0 ? a[0] : "cast"; if (m == "check") Lang.Zh = true; if (m == "en") Lang.Zh = false;      // 这两个各查各的语言，不看系统
             if (m == "cast") Cast();
             if (m == "wall") { var bm = new Bitmap(1920, 1080, PixelFormat.Format32bppPArgb); var g = Graphics.FromImage(bm); Draw.Night(g, 1920, 1080); bm.SavePng(Out + "/wall.png", unchecked((int)0xFF000000)); }
             if (m == "film") Film(a);
@@ -35,6 +35,9 @@ namespace CnyDesk
             if (m == "icon") IconShot();
             if (m == "soak") return Soak(a.Length > 1 ? int.Parse(a[1]) : 60, a.Length > 2 ? int.Parse(a[2]) : 1);
             if (m == "check") return Check();
+            if (m == "en") return En();
+            if (m == "card") Cards(a);
+            if (m == "cardcheck") CardCheck();
             if (m == "perf") return Perf();
             if (m == "fire") FireSheet();
             if (m == "shots") Shots();

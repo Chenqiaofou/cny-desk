@@ -10,8 +10,8 @@ namespace CnyDesk
     class FakeHost : IHost
     {
         public bool Shown { get; set; } public bool DesktopOnly { get; set; } public bool AutoHide { get; set; } public bool LowPower { get; set; } public bool AutoBattery { get; set; } public bool Startup { get; set; } public int Volume { get; set; }
-        public string[] Scr = { "屏幕 1", "屏幕 2" }; public string[] Screens { get { return Scr; } } public bool ScreenOn(int i) { return i == 0; } public void SetScreen(int i, bool on) { }
-        public int Changes; public void Changed() { Changes++; } public string Log = ""; public void SetWallpaper() { Log += "换"; } public void RestoreWallpaper() { Log += "回"; } public void Help() { Log += "帮"; } public void Quit() { Log += "退"; }
+        public string[] Scr = { Lang.T("屏幕 1（主）", "Display 1 (main)"), Lang.T("屏幕 2", "Display 2") }; public string[] Screens { get { return Scr; } } public bool ScreenOn(int i) { return i == 0; } public void SetScreen(int i, bool on) { }
+        public int Changes; public void Changed() { Changes++; } public string Log = ""; public void SetWallpaper() { Log += "换"; } public void RestoreWallpaper() { Log += "回"; } public void Help() { Log += "帮"; } public void Quit() { Log += "退"; } public void Card() { Log += "图"; }
     }
     static partial class Test
     {
@@ -25,8 +25,8 @@ namespace CnyDesk
         {
             var sim = New(3, 1920, 1080, 1); sim.NowFunc = delegate { return new DateTime(2026, 12, 23, 20, 0, 0); }; var h = new FakeHost { Shown = true, AutoHide = true, AutoBattery = true, Startup = true }; float k = 1.2f; int w = (int)(PanelUI.W * k), ht = (int)(PanelUI.H * k), sw = w * 4 + 36; var sheet = new int[sw * ht];
             var m = new MiniScene(w, (int)(PanelUI.BannerH * k), k); for (int i = 0; i < 60 * 16; i++) { m.Step(1); if (i % 2 == 0 && i > 900) m.Paint(); }
-            for (int i = 0; i < 4; i++) { var u = new PanelUI(sim, h); u.Page = i == 3 ? 1 : i; if (i == 3) { sim.CoupletId = 3; u.Dark = true; } for (int j = 0; j < 40; j++) { u.Tick(1 / 30f); if (j < 39) { var bm = new Bitmap(w, ht, PixelFormat.Format32bppPArgb); Draw.PaintPanel(Graphics.FromImage(bm), u, k); } } if (i == 0) u.Say("抬头看！"); PanelInto(sheet, sw, i * (w + 12), u, m, k); }
-            Png.Write(Out + "/panel.png", sw, ht, sheet, unchecked((int)0xFF808488)); Console.WriteLine("ok");
+            for (int i = 0; i < 4; i++) { var u = new PanelUI(sim, h); u.Page = i == 3 ? 1 : i; if (i == 3) { sim.CoupletId = 3; u.Dark = true; } for (int j = 0; j < 40; j++) { u.Tick(1 / 30f); if (j < 39) { var bm = new Bitmap(w, ht, PixelFormat.Format32bppPArgb); Draw.PaintPanel(Graphics.FromImage(bm), u, k); } } if (i == 0) u.Say(Lang.T("地上还有好多，先放几个吧", "Plenty on the ground. Light a few first")); if (i == 1 && !Lang.Zh) u.Say(Sim.CoupletsEn[1]); PanelInto(sheet, sw, i * (w + 12), u, m, k); }
+            Png.Write(Out + "/panel-" + Lang.T("zh", "en") + ".png", sw, ht, sheet, unchecked((int)0xFF808488)); Console.WriteLine("ok");
         }
         static void IconShot()
         {

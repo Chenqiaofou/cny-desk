@@ -177,7 +177,7 @@ namespace CnyDesk
 
             { int n = 0; bool ok = true; for (int k = 0; k < 6; k++) { var s = Quiet(690 + k, norm, false); s.Pets.RemoveRange(1, s.Pets.Count - 1); var p = stand(s, 700); if (!s.StartEat()) continue; var pt = new PointF(p.X, p.Bottom - p.H / 2); s.UpdateHeld(pt, 0); s.MouseDown(pt, 0); if (s.Held != p) continue; n++; try { s.Step(1); Run(s, 1, 1); } catch (Exception ex) { ok = false; Console.WriteLine("    " + ex.GetType().Name); } } Ok(ok && n > 3, "刚喊完“开饭啦”就把人拎走：不出错（" + n + " 次）"); }
             {
-                var s = Quiet(700, norm, false); var h = new FakeHost { Shown = true }; var u = new PanelUI(s, h); float k = PanelUI.Fit(720, 39, 1); using (var bd = new Board((int)(PanelUI.W * k), (int)(PanelUI.H * k), 1, 0, 0))
+                var s = Quiet(700, norm, false); var h = new FakeHost { Shown = true }; var u = new PanelUI(s, h); float k = PanelUI.Fit(720, 39, 1); u.View = PanelUI.SeeH(720, 39, 1); using (var bd = new Board((int)(PanelUI.W * k), (int)(u.View * k), 1, 0, 0))
                 {
                     Action tap = delegate { Draw.PaintPanel(bd.G, u, k); var t6 = u.Hits.Find(z => z.Id == "t6"); float x = t6.R.X + t6.R.Width / 2, y = t6.R.Y + t6.R.Height / 2; u.Press(x, y); u.Release(x, y); };
                     tap(); string t1 = u.Tip; Run(s, 1, 1); tap(); string t2 = u.Tip; u.Tip = ""; u.TipT = 0; Draw.PaintPanel(bd.G, u, k); var p0 = bd.Pixels(); u.Say(t2); u.TipT = 2; Draw.PaintPanel(bd.G, u, k); var p1 = bd.Pixels(); int low = 0, diff = 0; for (int i = 0; i < p0.Length; i++) if (p0[i] != p1[i] && i / bd.W > bd.H * .9f) { diff++; low = Math.Max(low, i / bd.W); }
@@ -188,15 +188,17 @@ namespace CnyDesk
                 var s = Quiet(701, norm, false); s.Lanterns = s.WinLanterns = s.CoupletOn = s.FuOn = s.CrackerOn = s.ShowTable = s.Snow = s.Scraps = s.Countdown = false; s.PetLevel = 0; s.SyncPets(); s.ClearScraps(); s.Bits.Clear(); Run(s, 20, 1); using (var bd = new Board(960, 540, .5f, 0, 0)) { bd.Draw(s); bd.Draw(s); bool idle = !bd.Draw(s) && Leftover(bd) == 0; s.StartShow(false); bool on = false; for (int i = 0; i < 180; i++) { s.Step(1); on |= bd.Draw(s); } s.StopShow(); bool skipOk = true; for (int i = 0; i < 60 * 25; i++) { s.Step(1); bool m = bd.Draw(s); if (!m && Leftover(bd) != 0) skipOk = false; } bool off = !bd.Draw(s); Ok(idle && on && skipOk && off, "屏幕上什么都没有时不再重复交给系统显示；一有烟花马上又画，放完擦干净（" + idle + on + skipOk + off + "）"); }
             }
             {      // 画不过来时降清晰度，闲下来要能升回去；慢电脑也不能忽清忽糊。cost = 第几秒、是不是低清、是不是少光，一帧要几毫秒
-                Func<Func<float, bool, bool, double>, float, float[]> live = delegate(Func<float, bool, bool, double> cost, float secs)
+                bool sharp = true; Func<Func<float, bool, bool, double>, float, float[]> live = delegate(Func<float, bool, bool, double> cost, float secs)
                 {
-                    var p = new Pace(); float t = 0, hi = 0, back = -1, n = 0; bool was = false; while (t < secs) { int d = p.Cap ? 2 : 1; p.Took(cost(t, p.Lo, p.Lite), d); t += d / 60f; if (p.Lo != was) { n++; was = p.Lo; } if (!p.Lo) hi += d / 60f; if (p.Lo || p.Lite || p.Cap) back = -1; else if (back < 0) back = t; }
-                    return new[] { back, n, hi / secs, p.Cap ? 1 : 0 };
+                    var p = new Pace(sharp); float t = 0, hi = 0, back = -1, n = 0; bool was = false; float dim = 0, dims = 0; while (t < secs) { int d = p.Cap ? 2 : 1; p.Took(cost(t, p.Lo, p.Lite), d); t += d / 60f; if (p.Lo != was) { n++; was = p.Lo; } if (!p.Lo) hi += d / 60f; if (p.Lite) dim += d / 60f; if ((p.Lite ? 1 : 0) != (int)dims % 2) dims++; if (p.Lo || p.Lite || p.Cap) back = -1; else if (back < 0) back = t; }
+                    return new[] { back, n, hi / secs, p.Cap ? 1 : 0, dim / secs, dims };
                 };
                 var m5 = live((t, lo, lite) => t > 30 && t < 50 ? (lite ? 9.5 : lo ? 11 : 14) : lo ? 5.4 : 5.9, 300); var blip = live((t, lo, lite) => t > 30 && t < 31 ? 25 : lo ? 5.4 : 5.9, 300);
                 var slow = live((t, lo, lite) => lo ? 6.5 : 9.5, 1800); var weak = live((t, lo, lite) => lite ? 18 : lo ? 22 : 30, 600); var hour = live((t, lo, lite) => t % 120 < 20 ? (lite ? 9.5 : lo ? 11 : 14) : lo ? 5.4 : 5.9, 3600);
                 Ok(m5[0] > 50 && m5[0] < 85 && m5[1] == 2, "Mac：放完大烟花，清晰度和火星在 " + (m5[0] - 50).ToString("0") + " 秒内都恢复"); Ok(blip[0] > 31 && blip[0] < 55 && blip[1] == 2, "Mac：电脑只卡了一下，" + (blip[0] - 31).ToString("0") + " 秒后恢复高清");
                 Ok(slow[1] <= 16 && slow[2] < .02f, "Mac：画不动高清的旧电脑，半小时只试 " + (int)(slow[1] / 2) + " 次，不会忽清忽糊"); Ok(weak[3] == 1 && weak[1] == 1, "Mac：很慢的电脑稳在 30 帧，不来回跳"); Ok(hour[2] > .5f, "Mac：每两分钟放一次烟花，一小时里 " + (hour[2] * 100).ToString("0") + "% 的时间是高清");
+                sharp = false; var w1 = live((t, lo, lite) => t > 30 && t < 50 ? (lite ? 8.5 : 12) : lite ? 4.6 : 5.6, 300); var w2 = live((t, lo, lite) => lite ? 6.5 : 9.6, 1800); var w3 = live((t, lo, lite) => lite ? 18 : 26, 600); var w4 = live((t, lo, lite) => t < 60 ? 20 : lite ? 6 : 7, 300);
+                Ok(w1[0] > 50 && w1[0] < 80 && w1[5] == 2, "Windows：放完大烟花，火星在 " + (w1[0] - 50).ToString("0") + " 秒内恢复（以前一帧要快到 4 毫秒才肯恢复，一直偏少）"); Ok(w2[5] <= 16, "Windows：画不动的旧电脑，半小时只试 " + (int)(w2[5] / 2) + " 次，不会忽明忽暗"); Ok(w3[3] == 1, "Windows：很慢的电脑稳在 30 帧"); Ok(w4[0] > 60 && w4[0] < 100, "Windows：忙过一阵以后，" + (w4[0] - 60).ToString("0") + " 秒内回到 60 帧");
             }
             {      // 桌面上的字按轮廓画：同一句话不管多大、什么角度、多少种字号，只存一份；也要跟系统画的一样粗、一样宽
                 var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }; string bad1 = ""; int shapes0 = 0;
@@ -209,16 +211,29 @@ namespace CnyDesk
                 Ok(bad1 == "" && shapes0 == 1, "Mac 上的字按轮廓画：300 种大小和角度只存 " + shapes0 + " 份，粗细和宽度跟系统画的一样 " + bad1);
             }
             {
-                int n = 0, inn = 0; float least = 9; string worst = ""; int[][] scr = { new[] { 1024, 768 }, new[] { 1366, 768 }, new[] { 1280, 720 }, new[] { 1280, 800 }, new[] { 800, 600 }, new[] { 1920, 1080 }, new[] { 2560, 1440 }, new[] { 3840, 2160 } };
+                int n = 0, inn = 0, roll = 0; float least = 9; string worst = ""; int[][] scr = { new[] { 1024, 768 }, new[] { 1366, 768 }, new[] { 1280, 720 }, new[] { 1280, 800 }, new[] { 800, 600 }, new[] { 1920, 1080 }, new[] { 2560, 1440 }, new[] { 3840, 2160 } };
                 foreach (var z in scr) foreach (float dpi in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f })
                     for (int side = 0; side < 3; side++)
                     {
                         if (z[1] / dpi < 400) continue; int bar = (int)(48 * dpi), fr = (int)(31 * dpi) + 8; var work = side == 0 ? new Rectangle(0, 0, z[0], z[1] - bar) : (side == 1 ? new Rectangle(0, bar, z[0], z[1] - bar) : new Rectangle(-z[0], 0, z[0], z[1] - bar));
-                        float k = PanelUI.Fit(work.Height, fr, dpi); var size = new Size((int)(PanelUI.W * k) + 16, (int)(PanelUI.H * k) + fr); n++; bool all = true; foreach (var want in new[] { new Point(work.Left + 131, work.Top + 131), new Point(-5000, -5000), new Point(9000, 9000), new Point(work.Left + (work.Width - size.Width) / 2, work.Top + (work.Height - size.Height) / 2) }) all &= work.Contains(new Rectangle(PanelUI.Inside(work, size, want), size));
+                        float k = PanelUI.Fit(work.Height, fr, dpi); float see = PanelUI.SeeH(work.Height, fr, dpi); var size = new Size((int)(PanelUI.W * k) + 16, (int)(see * k) + fr); n++; if (see < PanelUI.H - 1) roll++; bool all = true; foreach (var want in new[] { new Point(work.Left + 131, work.Top + 131), new Point(-5000, -5000), new Point(9000, 9000), new Point(work.Left + (work.Width - size.Width) / 2, work.Top + (work.Height - size.Height) / 2) }) all &= work.Contains(new Rectangle(PanelUI.Inside(work, size, want), size));
                         if (all) inn++; else Console.WriteLine("    露出去了 " + z[0] + "×" + z[1] + " ×" + dpi); if (k / dpi < least) { least = k / dpi; worst = z[0] + "×" + z[1] + " 缩放 " + dpi * 100 + "%"; }
                     }
-                Ok(inn == n, "控制窗口：各种屏幕和缩放下整个窗口都在任务栏上面 " + inn + "/" + n + "（最小的一种是 " + worst + "，缩到平时的 " + (least * 100).ToString("0") + "%）"); Ok(PanelUI.Fit(1032, 39, 1) == 1 && PanelUI.Fit(2064, 70, 2) == 2, "屏幕够高时不缩小");
+                Ok(inn == n, "控制窗口：各种屏幕和缩放下整个窗口都在任务栏上面 " + inn + "/" + n + "（字最小的一种是 " + worst + "，是平时的 " + (least * 100).ToString("0") + "%；" + roll + " 种要用滚轮滚）"); Ok(least > .84f, "字不会缩得看不清"); Ok(PanelUI.Fit(1032, 39, 1) == 1 && PanelUI.Fit(2064, 70, 2) == 2, "屏幕够高时不缩小");
             }
+
+            Console.WriteLine("== 同一时间最多两段");
+            {
+                int most = 0, starts = 0, burst = 0; float lastT = -9; var got = new SortedDictionary<string, int>(); for (int k = 0; k < 3; k++) { var s = Quiet(800 + k, norm, true); s.PetLevel = 3; s.Busy = 2; s.SyncPets(); s.AutoScenes = true; var seen3 = new HashSet<Scene>(); for (int i = 0; i < 60 * 60 * 60; i++) { if (i % 4 == 0) s.SetWindows(wins1); s.Step(1); s.Sounds.Clear(); most = Math.Max(most, s.Playing); foreach (var q in s.Scenes) if (seen3.Add(q)) { starts++; if (s.T - lastT < 1) burst++; lastT = s.T; int v; got.TryGetValue(q.Name, out v); got[q.Name] = v + 1; } if (seen3.Count > 400) seen3.Clear(); } }
+                string line = ""; foreach (var kv in got) line += kv.Key + " " + kv.Value + "，"; Console.WriteLine("    最热闹，3 小时开了 " + starts + " 段，一秒内接连开 " + burst + " 次：" + line); Ok(most == 2, "最热闹的档位跑 3 小时，同时最多 " + most + " 段"); Ok(got.ContainsKey("送年货") && got.ContainsKey("放烟花") && got.ContainsKey("财神") && got.ContainsKey("大姨") && got.ContainsKey("舞狮") && got.ContainsKey("吃年夜饭") && got.ContainsKey("年兽来了"), "该来的都来过，没有谁一直排不上");
+            }
+            {
+                var s = Quiet(810, norm, false); s.StartCaishen(); s.StartAunt(); Run(s, 2, 1); int r1 = s.Book("送年货", s.StartCart); bool a1 = r1 == 1 && s.SceneOn("送年货") && s.Playing == 2; int r2 = s.Book("扫地", s.StartSweep); bool a2 = r2 == 1 && s.SceneOn("扫地") && s.SceneOn("送年货") && s.Playing == 2;
+                int r3 = s.Book("财神", s.StartCaishen), r4 = s.Book("财神", s.StartCaishen); bool a3 = r3 == 2 && r4 == 2 && !s.SceneOn("财神") && s.Playing == 2; float t = Until(s, () => s.SceneOn("财神"), 60); bool a4 = t < 60 && s.Playing <= 2; Until(s, () => !s.SceneOn("财神"), 60); Run(s, 3, 1); Ok(a1 && a2 && a3 && a4 && !s.SceneOn("财神"), "手动点的优先：前两段马上来、自己来的先收场；第三段排队，" + t.ToString("0") + " 秒后轮到，点两下也只来一次");
+            }
+            { var s = Quiet(811, norm, false); s.Book("送年货", s.StartCart); s.Book("扫地", s.StartSweep); s.Book("财神", s.StartCaishen); s.StartMidnight(); Run(s, .1f, 1); bool a = s.SceneOn("零点") && s.Playing == 1; s.EndScenes(); Run(s, 5, 1); bool b = !s.SceneOn("财神"); s.Book("送年货", s.StartCart); s.Book("扫地", s.StartSweep); Run(s, 1, 1); int r = s.Book("年兽来了", s.StartNian); Ok(a && b && r == 1 && s.SceneOn("年兽来了") && s.Playing <= 2, "零点清场，排着队的也散了；年兽也能清场"); }
+            { var s = Quiet(812, norm, false); s.StartLion(); int r = s.Book("年兽来了", s.StartNian); float t = Until(s, () => s.SceneOn("年兽来了"), 60); Ok(r == 2 && t < 60, "舞狮的时候点年兽：排队，舞完就来（" + t.ToString("0") + " 秒）"); }
+            { var s = Quiet(813, new DateTime(2027, 2, 5, 23, 59, 30), false); s.Countdown = false; Run(s, .1f, 1); int big = 0; bool txt = false; Until(s, () => { big = Math.Max(big, s.CountNum); txt |= s.CountText != null; return s.SceneOn("零点"); }, 40); Run(s, .2f, 1); Ok(big <= 0 && !txt && s.SceneOn("零点") && s.BigText2 == "羊年大吉", "关掉“倒计时”：角上的和最后 10 秒的大数字都没有，零点烟花和拜年照常"); }
 
             Console.WriteLine("== 年兽"); int came = 0, left = 0, pole = 0, scrap = 0; longest = 0;
             for (int i = 0; i < 12; i++) { var s = Quiet(200 + i, norm, i % 2 == 0); s.ClearScraps(); if (!s.StartNian()) continue; bool roar = false, pl = false; float mx = -9999, t = 0; while (Sc(s, "年兽来了") != null && t < 120) { var n = s.Guests.Find(q => q.Kind == 3); if (n != null) { mx = Math.Max(mx, n.X); roar |= n.Act == Act.Roar; } pl |= s.Crackers.Exists(c => c.Pole != null && c.State == 2); s.SetWindows(wins1); s.Step(1); t += 1 / 60f; } longest = Math.Max(longest, t); if (roar && mx > 600) came++; if (pl) pole++; Run(s, 6, 1); if (!s.Guests.Exists(q => q.Kind == 3) && t < 120) left++; if (s.ScrapSum(s.MainGround) > 200) scrap++; }
@@ -250,6 +265,7 @@ namespace CnyDesk
             Console.WriteLine("== 30 帧和 60 帧一样快");
             { string[] nm = { "财神", "舞狮", "扫地", "年兽来了", "数羊" }; Func<Sim, bool>[] go = { s => s.StartCaishen(), s => s.StartLion(), s => s.StartSweep(), s => s.StartNian(), s => s.StartSheep() }; for (int k = 0; k < nm.Length; k++) { float a = 0, b = 0; for (int i = 0; i < 4; i++) { var s = Quiet(300 + i, norm, false); go[k](s); a += Until(s, () => Sc(s, nm[k]) == null, 150, 1); s = Quiet(300 + i, norm, false); go[k](s); b += Until(s, () => Sc(s, nm[k]) == null, 150, 2); } Ok(Math.Abs(a - b) < a * .2f, nm[k] + "：60 帧 " + (a / 4).ToString("0.0") + " 秒，30 帧 " + (b / 4).ToString("0.0") + " 秒"); } }
 
+            CardCheck();
             Console.WriteLine("== 控制窗口");
             { var s = New(24, 1920, 1080, 1); wins1 = new List<WinInfo>(); var h = new FakeHost { Shown = true }; var u = new PanelUI(s, h); int n = 0; for (int pg = 0; pg < 3; pg++) for (int rep = 0; rep < 60; rep++) { u.Page = pg; var bm = new Bitmap(PanelUI.W, PanelUI.H, System.Drawing.Imaging.PixelFormat.Format32bppPArgb); Draw.PaintPanel(Graphics.FromImage(bm), u, 1); if (rep >= u.Hits.Count) break; var q = u.Hits[rep]; if (q.R.Right > PanelUI.W + .5f || q.R.Bottom > PanelUI.H + .5f || q.R.X < 0) Ok(false, "按钮跑出窗口 " + q.Id); u.Press(q.R.X + q.R.Width / 2, q.R.Y + q.R.Height / 2); u.Release(q.R.X + q.R.Width / 2, q.R.Y + q.R.Height / 2); n++; Run(s, .2f, 1); u.Tick(.03f); } Ok(n > 50 && h.Changes > 30, "三页 " + n + " 个按钮挨个点过，没出错"); Ok(h.Log.Contains("换") && h.Log.Contains("回") && h.Log.Contains("帮") && h.Log.Contains("退"), "壁纸、怎么玩、退出都接上了"); }
             Console.WriteLine(bad == 0 ? "全部通过" : "没过的有 " + bad + " 项"); return bad == 0 ? 0 : 1;
