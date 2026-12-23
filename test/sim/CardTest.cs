@@ -26,10 +26,25 @@ namespace CnyDesk
                     n++; var s = New(500 + seed, size.Width, size.Height, size.Width > 2000 ? 1.5f : 1); wins1 = new List<WinInfo>(); var st = new DateTime(2027, 2, 5, 23, 59, 50); s.NowFunc = delegate { return st.AddSeconds(s.T); };
                     float t = Until(s, () => s.CardT > 1, 60); if (s.CardT <= 1) continue; shown++; late = t.ToString("0"); var p = new PointF(s.CardX, s.CardY); float half = Sim.CardW / 2 * s.S;
                     if (s.CardX - half >= s.Main.Left && s.CardX + half <= s.Main.Right && s.CardY + Sim.CardH * s.S / 2 <= s.MainGround.Rect.Top) inside++; if (Math.Abs(s.CardX - s.TableX) > half + 40 * s.S) table++;
-                    s.UpdateHeld(p, 0); s.Cursor = p; Run(s, 25, 1); if (s.CardT > 0 && s.HitObject(p) == Sim.CardTok) hot++;      // 停在上面不会消失
+                    s.UpdateHeld(p, 0); s.Cursor = p; Until(s, () => Sc(s, "零点") == null, 120); Run(s, 25, 1); if (s.CardT > 0 && s.HitObject(p) == Sim.CardTok) hot++;      // 停在上面不会消失
                     if (seed == 0) { Click(s, p.X, p.Y); if (s.CardWanted && s.CardT < 0) click++; } else { s.Cursor = new PointF(-9999, -9999); s.UpdateHeld(s.Cursor, 0); Run(s, 20, 1); if (s.CardT < 0 && s.HitObject(p) != Sim.CardTok && !s.CardWanted) gone++; }
                 }
                 Ok(shown == n, "零点拜年时冒出“存张贺年图” " + shown + "/" + n + "（开机后 " + late + " 秒）"); Ok(inside == n && table == n, "按钮没出屏幕、没压住饭桌 " + inside + "、" + table); Ok(hot == n && gone == n * 2 / 3 && click == n / 3, "停在上面不消失 " + hot + "，不理它自己没了 " + gone + "，点了开窗口 " + click);
+            }
+            {
+                // 从鞠躬到这一段结束，按钮一直在、一直点得到；结束后 15 秒左右没了。60 帧和 30 帧都试
+                int stay = 0, end = 0, move = 0, n = 0; string how = ""; var far = new PointF(-9999, -9999);
+                Func<int, DateTime, Sim> night = (seed, st) => { var s = New(seed, 1920, 1080, 1); wins1 = new List<WinInfo>(); s.NowFunc = delegate { return st.AddSeconds(s.T); }; s.Cursor = far; return s; }; var eve = new DateTime(2027, 2, 5, 23, 59, 50);
+                foreach (float dt in new[] { 1f, 2f }) for (int seed = 0; seed < 3; seed++)
+                {
+                    n++; var s = night(520 + seed, eve); Until(s, () => s.CardT > .2f, 60, dt); var p = new PointF(s.CardX, s.CardY); bool ok = true, fire = false; float last = s.CardT, part = Until(s, () => { if (Sc(s, "零点") == null) return true; fire |= s.ShowOn; if (s.CardT < 0 || s.HitObject(p) != Sim.CardTok) ok = false; return false; }, 150, dt);
+                    if (ok && fire && part > 16) stay++; if (s.CardT > last + part - 1) move++; float after = Until(s, () => s.CardT < 0, 60, dt); if (after > 14 && after < 16.5f && s.HitObject(p) != Sim.CardTok) end++; how = "烟花那段还有 " + part.ToString("0") + " 秒，结束后 " + after.ToString("0.0") + " 秒没的";
+                }
+                Ok(stay == n && move == n, "烟花还在放，按钮一直在、一直在浮动 " + stay + "、" + move + "/" + n); Ok(end == n, "整段结束 15 秒左右才没 " + end + "/" + n + "（" + how + "）");
+                // 又点一次“重看零点”：旧的马上收掉，新的到鞠躬才来，全程最多一个，最后也没了
+                { var s = night(530, eve); int came = 0; bool on = false; Action look = () => { bool now = s.CardT >= 0; if (now && !on) came++; on = now; }; Until(s, () => { look(); return s.CardT > 3; }, 60); s.StartMidnight(); look(); bool off = !on; Until(s, () => { look(); return came == 2 && s.CardT > 3; }, 60); s.StartMidnight(); look(); off &= !on; Until(s, () => { look(); return came == 3 && s.CardT < 0; }, 200); Ok(off && came == 3 && s.CardT < 0 && Sc(s, "零点") == null, "连着重看两次：每次只有一个，最后收掉（前后出来 " + came + " 次）"); }
+                // 被打断：剧情被清场、换分辨率、藏起来两小时再打开
+                { var s = night(531, eve); Until(s, () => s.CardT > 3, 60); s.EndScene("零点"); float a = Until(s, () => s.CardT < 0, 60); s = night(532, eve); Until(s, () => s.CardT > 3, 60); var all = new Rectangle(0, 0, 1280, 720); s.SetDisplay(all, new List<Rectangle> { all }, new List<Rectangle> { new Rectangle(0, 0, 1280, 680) }, 0, 1); bool b = s.CardT < 0; double skip = 0; var z = night(533, eve); z.NowFunc = delegate { return eve.AddSeconds(z.T + skip); }; Until(z, () => z.CardT > 3, 60); skip = 7200; float c = Until(z, () => z.CardT < 0, 200); Ok(a > 13 && a < 16.5f && b && c < 90 && z.CardT < 0 && Sc(z, "零点") == null, "被打断也收得掉：清场后 " + a.ToString("0") + " 秒，换分辨率马上，藏两小时再打开 " + c.ToString("0") + " 秒"); }
             }
             { var s = New(9, 1280, 800, 1); var h = new FakeHost { Shown = true }; var u = new PanelUI(s, h); var bm = new Bitmap(PanelUI.W, PanelUI.H, System.Drawing.Imaging.PixelFormat.Format32bppPArgb); Draw.PaintPanel(Graphics.FromImage(bm), u, 1); u.Press(220, 667); u.Release(220, 667); Ok(h.Log.EndsWith("图"), "控制窗口“来热闹”最下面能打开贺年图"); }
             {
