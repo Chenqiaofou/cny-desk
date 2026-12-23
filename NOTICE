@@ -1,0 +1,13 @@
+Third-party notices
+===================
+
+All artwork, wallpaper, text and sounds in this project are drawn or synthesized
+by the program itself. No third-party images, fonts or audio files are included.
+
+Parts of the Win32 overlay approach follow kunmumu/desktop-snow
+(MIT, Copyright (c) 2026 kunmumu), and the pile-up and desktop-pet gameplay
+started from zeyu-snowtale/SnowTale (MIT, Copyright (c) 2026 Shi Yike,
+SnowTale Contributors).
+
+The macOS app bundles the .NET 8 runtime (MIT, Copyright (c) .NET Foundation
+and Contributors). Its full notices are inside the app, in Resources/NOTICE.txt.
