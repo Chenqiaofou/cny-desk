@@ -1,0 +1,15 @@
+System.Collections
+System.Collections.Concurrent
+System.Collections.NonGeneric
+System.ComponentModel
+System.ComponentModel.Primitives
+System.Drawing.Primitives
+System.IO.Compression
+System.Memory
+System.Numerics.Vectors
+System.ObjectModel
+System.Private.CoreLib
+System.Private.Uri
+System.Runtime
+System.Runtime.InteropServices
+System.Threading
