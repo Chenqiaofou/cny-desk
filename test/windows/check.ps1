@@ -112,6 +112,7 @@ if ($panel) {
     Check '贺年图窗口整个在屏幕里' ($card.Y -ge -8 -and $card.Y + $card.B -le $wa.Bottom + 8) "底边 $($card.Y + $card.B)，工作区到 $($wa.Bottom)"; Shot '贺年图'
     $pics = [Environment]::GetFolderPath('MyPictures'); $had = @(Get-ChildItem $pics -Filter *.png -ErrorAction SilentlyContinue).FullName
     [W]::SetForegroundWindow($card.H) | Out-Null; $cc = [W]::Client($card.H); Click ($cc[0] + [int](90 * $k)) ($cc[1] + $cc[3] - [int](58 * $k)); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('Hello from Windows'); Start-Sleep 2; Shot '贺年图-写了字'
+    Calm; [W]::SetForegroundWindow($card.H) | Out-Null; Start-Sleep -Milliseconds 300; Click ($cc[0] + [int](90 * $k)) ($cc[1] + $cc[3] - [int](58 * $k)); [System.Windows.Forms.SendKeys]::SendWait('{END}')
     Set-Clipboard -Value " $([char]::ConvertFromUtf32(0x1F386))$([char]::ConvertFromUtf32(0x1F411))$([char]0x2764)$([char]0xFE0F)"; [System.Windows.Forms.SendKeys]::SendWait('^v'); Start-Sleep 2; Shot '贺年图-表情符号'
     Calm; [W]::SetForegroundWindow($card.H) | Out-Null; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 5; Shot '贺年图-保存窗口'; Calm; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 4; Shot '贺年图-存好了'
     $new = Get-ChildItem $pics -Filter *.png -ErrorAction SilentlyContinue | Where-Object { $had -notcontains $_.FullName } | Select-Object -First 1; Check '贺年图存进了“图片”文件夹' ([bool]$new) "$($new.Name)"
