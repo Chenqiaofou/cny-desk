@@ -14,12 +14,12 @@ struct ScreenRec { var id: Int32 = 0, main: Int32 = 0; var x: Float = 0, y: Floa
 struct WinRec { var id: Int64 = 0; var x: Float = 0, y: Float = 0, w: Float = 0, h: Float = 0; var front: Int32 = 0, pad: Int32 = 0 }
 struct TickIn { var ms: Double = 0; var mx: Float = 0, my: Float = 0; var buttons: Int32 = 0, battery: Int32 = 0 }
 struct TickOut { var wantsMouse: Int32 = 0, divider: Int32 = 1, lo: Int32 = 0, soundOn: Int32 = 0 }
-enum Ask: Int32 { case shown = 1, desktopOnly, autoHide, startupSet, startupGet, wallpaperOn, wallpaperOff, help, quit, screensChanged, screenCount }
+enum Ask: Int32 { case shown = 1, desktopOnly, autoHide, startupSet, startupGet, wallpaperOn, wallpaperOff, help, quit, screensChanged, screenCount, inDock }
 
 typealias Raw = UnsafeMutableRawPointer
 let supportDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(ProcessInfo.processInfo.environment["CNY_DIR"] ?? "CnyDesk")
 let hiddenTest = ProcessInfo.processInfo.environment["CNY_HIDDEN"] != nil      // 自检时把所有窗口压到壁纸后面跑，不打扰人
-let behind = NSWindow.Level(Int(CGWindowLevelForKey(.desktopWindow)) - 1)
+let behind = NSWindow.Level(Int(CGWindowLevelForKey(.minimumWindow)))      // 要用最低的一层：新系统的壁纸比 desktopWindow 还低两级，只减 1 会露在壁纸上面、小组件下面
 func nowMs() -> Double { CACurrentMediaTime() * 1000 }
 
 // ---- .NET 运行时 ----
@@ -108,7 +108,7 @@ final class Overlay {
         notch = Float(s.safeAreaInsets.top); frame = s.frame; scale = s.backingScaleFactor; base = Int32(index * 10); origin = CGPoint(x: s.frame.minX, y: top - s.frame.maxY)
         cols = Int(ceil(s.frame.width / Self.cell)); rows = Int(ceil(s.frame.height / Self.cell)); used = [UInt8](repeating: 0, count: cols * rows)
         panel = Glass(contentRect: s.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false; panel.ignoresMouseEvents = true; panel.hidesOnDeactivate = false; panel.isReleasedWhenClosed = false; panel.animationBehavior = .none; panel.title = "除夕桌面"
+        panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false; panel.ignoresMouseEvents = true; panel.hidesOnDeactivate = false; panel.canHide = false; panel.isReleasedWhenClosed = false; panel.animationBehavior = .none; panel.title = "除夕桌面"
         let v = GlassView(frame: NSRect(origin: .zero, size: s.frame.size)); v.wantsLayer = true; panel.contentView = v; let H = s.frame.height
         for r in 0..<rows { for c in 0..<cols { let l = CALayer(); l.contentsGravity = .resize; l.isOpaque = false; l.isHidden = true; l.actions = ["contents": NSNull(), "hidden": NSNull(), "contentsRect": NSNull()]; l.frame = CGRect(x: CGFloat(c) * Self.cell, y: H - CGFloat(r + 1) * Self.cell, width: Self.cell, height: Self.cell); v.layer!.addSublayer(l); cells.append(l) } }
         panel.setFrame(s.frame, display: false)
@@ -216,11 +216,11 @@ final class ControlPanel: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         view.k = k; view.wantsLayer = true; view.layer!.addSublayer(view.art); view.art.contentsGravity = .resize; win.contentView = view; win.center()
         for i in 0..<3 {
             let t = NSTextField(); t.isBordered = false; t.drawsBackground = false; t.focusRingType = .none; t.font = .systemFont(ofSize: 13.5 * k); t.isHidden = true; t.tag = i; t.delegate = self; t.usesSingleLineMode = true; t.cell?.isScrollable = true
-            t.placeholderString = ["窗外烟花迎岁至", "桌前灯火候人归", "羊年大吉"][i]; edits.append(t); view.addSubview(t)
+            edits.append(t); view.addSubview(t)
         }
     }
     func show() {
-        var b = [UInt8](repeating: 0, count: 200); for t in edits { _ = core.getCouplet(Int32(t.tag), &b, 200); t.stringValue = String(cString: b) }
+        var b = [UInt8](repeating: 0, count: 200); for t in edits { _ = core.getCouplet(Int32(t.tag), &b, 200); t.stringValue = String(cString: b); _ = core.getCouplet(Int32(t.tag + 3), &b, 200); t.placeholderString = String(cString: b) }
         dark = nil; paint(); if hiddenTest { win.level = behind; win.orderFrontRegardless() } else { NSApp.activate(ignoringOtherApps: true); win.makeKeyAndOrderFront(nil) }
         if timer == nil { let t = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.step() }; RunLoop.main.add(t, forMode: .common); timer = t }
     }
@@ -358,6 +358,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         am.addItem(withTitle: "关闭窗口", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"); let q = am.addItem(withTitle: "退出除夕桌面", action: #selector(quit), keyEquivalent: "q"); q.target = self
         em.addItem(withTitle: "撤销", action: Selector(("undo:")), keyEquivalent: "z"); em.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x"); em.addItem(withTitle: "拷贝", action: #selector(NSText.copy(_:)), keyEquivalent: "c"); em.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v"); em.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"); NSApp.mainMenu = bar
     }
+    // 程序坞里的图标：默认有，点它就打开控制窗口；关掉后只剩菜单栏的小灯笼
+    private func dock(_ on: Bool) { let open = panel?.win.isVisible == true; NSApp.setActivationPolicy(on ? .regular : .accessory); if open { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.openPanel() } } }      // 切换时系统会把窗口收到后面，再叫出来
+    func applicationDockMenu(_ s: NSApplication) -> NSMenu? {
+        let m = NSMenu(); for (t, a) in [("打开控制窗口", #selector(openPanel)), ("放一场烟花", #selector(fireworks)), ("显示在桌面上", #selector(toggle))] { let i = m.addItem(withTitle: t, action: a, keyEquivalent: ""); i.target = self; if a == #selector(toggle) { i.state = core != nil && core.flag(0) == 1 ? .on : .off } }; return m
+    }
     func menuNeedsUpdate(_ m: NSMenu) { showItem.state = core.flag(0) == 1 ? .on : .off }
     @objc func openPanel() { if panel == nil { panel = ControlPanel() }; panel!.show() }
     @objc private func fireworks() { if core.flag(0) == 0 { core.setShown(1) }; _ = core.play(1) }
@@ -372,7 +377,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // 第一次关掉控制窗口：告诉用户它还在、去哪找
     func panelHidden() {
         if UserDefaults.standard.bool(forKey: "hinted") || ProcessInfo.processInfo.environment["CNY_TEST"] != nil { return }; UserDefaults.standard.set(true, forKey: "hinted"); guard let b = item.button, b.window?.isVisible == true else { return }
-        let l = NSTextField(wrappingLabelWithString: "还在过年哦。点这个小灯笼，可以再打开控制窗口，也可以退出。"); l.font = .systemFont(ofSize: 13); l.frame = NSRect(x: 14, y: 12, width: 212, height: 36)
+        let l = NSTextField(wrappingLabelWithString: "还在过年哦。点程序坞里的图标，或者这个小灯笼，都能再打开控制窗口。"); l.font = .systemFont(ofSize: 13); l.frame = NSRect(x: 14, y: 12, width: 212, height: 36)
         let c = NSViewController(); c.view = NSView(frame: NSRect(x: 0, y: 0, width: 240, height: 60)); c.view.addSubview(l); let p = NSPopover(); p.contentViewController = c; p.behavior = .transient; p.show(relativeTo: b.bounds, of: b, preferredEdge: .minY); hint = p; DispatchQueue.main.asyncAfter(deadline: .now() + 6) { p.close() }
     }
 
@@ -389,13 +394,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .quit: DispatchQueue.main.async { self.quit() }; return 1
         case .screensChanged: DispatchQueue.main.async { self.rebuild(force: true) }; return 1
         case .screenCount: return Int32(NSScreen.screens.count)
+        case .inDock: DispatchQueue.main.async { self.dock(v == 1) }; return 1
         }
     }
     private func help() {
         let a = NSAlert(); a.messageText = "怎么玩"; a.informativeText = """
         不用管它，小人自己会过年。想动手的话：
 
-        • 放烟花：小孩隔几分钟自己放一筒。地上有没点着的，点一下引线就着
+        • 地上的烟花：小羊推着小车送来，散在地上。喷花、窜天猴、二踢脚、地老鼠、大盘鞭炮、烟花筒，点哪个放哪个
         • 鞭炮：窗口边上挂着一串，点一下就响。碎红会落在窗口顶上，拖一下窗口就抖下来
         • 摔炮：饭桌旁边的小红盒，按住拖出来一颗，甩出去就响。砸到小人，他会扔回来
         • 小人：可以拎起来，从高处松手会撑开油纸伞飘下来。点一下会跟你拜年
@@ -443,6 +449,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 }
 
 let app = NSApplication.shared
-app.setActivationPolicy(.accessory)
+// 默认显示在程序坞里；用户在“其他”里关掉过，就只留菜单栏的小灯笼。自检时不占程序坞
+let noDock = hiddenTest || ((try? String(contentsOf: supportDir.appendingPathComponent("settings.ini"), encoding: .utf8)) ?? "").split(separator: "\n").contains("dock=0")
+app.setActivationPolicy(noDock ? .accessory : .regular)
 app.delegate = App.me
 app.run()

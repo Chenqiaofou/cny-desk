@@ -22,7 +22,7 @@ cat > "$C/Info.plist" <<P
 <key>CFBundlePackageType</key><string>APPL</string><key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>CFBundleShortVersionString</key><string>$VER</string><key>CFBundleVersion</key><string>1</string>
 <key>CFBundleDevelopmentRegion</key><string>zh-Hans</string><key>LSMinimumSystemVersion</key><string>14.0</string>
-<key>LSUIElement</key><true/><key>NSHighResolutionCapable</key><true/><key>LSApplicationCategoryType</key><string>public.app-category.entertainment</string>
+<key>NSHighResolutionCapable</key><true/><key>LSApplicationCategoryType</key><string>public.app-category.entertainment</string>
 </dict></plist>
 P
 xattr -cr "$APP"; for f in "$C"/Frameworks/*.dylib; do codesign -f -s - "$f" 2>/dev/null; done; codesign -f -s - "$APP" 2>/dev/null; codesign --verify --deep --strict "$APP"; du -sh "$APP" | cut -f1

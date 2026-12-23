@@ -19,19 +19,20 @@ namespace CnyDesk
     [StructLayout(LayoutKind.Sequential)] public struct TickOut { public int WantsMouse, Divider, Lo, SoundOn; }
 
     // 要 Swift 去做的事。编号和 Shell.swift 里的 Ask 一一对应
-    public enum Ask { Shown = 1, DesktopOnly, AutoHide, StartupSet, StartupGet, WallpaperOn, WallpaperOff, Help, Quit, ScreensChanged, ScreenCount }
+    public enum Ask { Shown = 1, DesktopOnly, AutoHide, StartupSet, StartupGet, WallpaperOn, WallpaperOff, Help, Quit, ScreensChanged, ScreenCount, InDock }
 
     class MacHost : IHost
     {
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int AskFn(int what, int arg);
         public AskFn Fn; public Sim Sim; public PanelUI UI; public string Dir = ".";
         public readonly HashSet<int> Off = new HashSet<int>(); public ScreenRec[] Scr = new ScreenRec[0];
-        public bool shown = true, desktopOnly, autoHide = true, lowPower, autoBattery = true, startup; int volume;
+        public bool shown = true, desktopOnly, autoHide = true, lowPower, autoBattery = true, startup, inDock = true; int volume;
         public int Go(Ask a, int v) { return Fn == null ? 0 : Fn((int)a, v); }
 
         public bool Shown { get { return shown; } set { if (shown == value) return; shown = value; if (!value) Sim.DropHeld(); Go(Ask.Shown, value ? 1 : 0); Changed(); } }
         public bool DesktopOnly { get { return desktopOnly; } set { if (desktopOnly == value) return; desktopOnly = value; Go(Ask.DesktopOnly, value ? 1 : 0); } }
         public bool AutoHide { get { return autoHide; } set { if (autoHide == value) return; autoHide = value; Go(Ask.AutoHide, value ? 1 : 0); } }
+        public bool InDock { get { return inDock; } set { if (inDock == value) return; inDock = value; Go(Ask.InDock, value ? 1 : 0); if (!value) UI.Say("以后点屏幕右上角的小灯笼打开"); } }
         public bool LowPower { get { return lowPower; } set { lowPower = value; } }
         public bool AutoBattery { get { return autoBattery; } set { autoBattery = value; } }
         public bool Startup { get { return startup; } set { int r = Go(Ask.StartupSet, value ? 1 : 0); startup = Go(Ask.StartupGet, 0) == 1; if (r == 2) UI.Say("要在系统设置的“登录项”里允许一下"); else if (r != 1) UI.Say("没改成"); } }
@@ -68,10 +69,10 @@ namespace CnyDesk
                         case "coupletid": if (num) s.CoupletId = Math.Max(0, Math.Min(3, n)); break;
                         case "my1": s.MyCouplet[0] = v; break; case "my2": s.MyCouplet[1] = v; break; case "my3": s.MyCouplet[2] = v; break;
                         case "fu": s.FuOn = b; break; case "cracker": s.CrackerOn = b; break; case "table": s.ShowTable = b; break; case "countdown": s.Countdown = b; break;
-                        case "scraps": s.Scraps = b; break; case "snow": s.Snow = b; break;
+                        case "scraps": s.Scraps = b; break; case "snow": s.Snow = b; break; case "goods": if (num) s.Stock = Math.Max(0, Math.Min(3, n)); break;
                         case "pets": if (num) s.PetLevel = Math.Max(0, Math.Min(3, n)); break; case "petsize": if (num) s.PetSize = Math.Max(0, Math.Min(2, n)); break; case "busy": if (num) s.Busy = Math.Max(0, Math.Min(2, n)); break;
                         case "aunt": s.AuntOn = b; break; case "nianfed": if (num) s.NianFed = Math.Max(0, n); break; case "niantame": s.NianTame = b; break; case "midnight": if (num) s.MidnightYear = n; break;
-                        case "volume": if (num) Volume = n; break; case "low": lowPower = b; break; case "battery": autoBattery = b; break; case "shown": shown = b; break; case "autohide": autoHide = b; break; case "desktoponly": desktopOnly = b; break;
+                        case "volume": if (num) Volume = n; break; case "low": lowPower = b; break; case "battery": autoBattery = b; break; case "shown": shown = b; break; case "autohide": autoHide = b; break; case "desktoponly": desktopOnly = b; break; case "dock": inDock = b; break;
                         case "offscreens": Off.Clear(); foreach (var d in v.Split('|')) if (int.TryParse(d, out n)) Off.Add(n); break;
                     }
                 }
@@ -87,8 +88,8 @@ namespace CnyDesk
                 put("lanterns", s.Lanterns); put("winlanterns", s.WinLanterns); put("couplet", s.CoupletOn); num("coupletid", s.CoupletId);
                 for (int i = 0; i < 3; i++) sb.Append("my" + (i + 1) + "=" + (s.MyCouplet[i] ?? "").Replace("\r", "").Replace("\n", "") + "\n");
                 put("fu", s.FuOn); put("cracker", s.CrackerOn); put("table", s.ShowTable); put("countdown", s.Countdown); put("scraps", s.Scraps); put("snow", s.Snow);
-                num("pets", s.PetLevel); num("petsize", s.PetSize); num("busy", s.Busy); put("aunt", s.AuntOn); num("nianfed", s.NianFed); put("niantame", s.NianTame); num("midnight", s.MidnightYear); num("volume", volume);
-                put("low", lowPower); put("battery", autoBattery); put("shown", shown); put("autohide", autoHide); put("desktoponly", desktopOnly); sb.Append("offscreens=" + string.Join("|", Off) + "\n");
+                num("pets", s.PetLevel); num("petsize", s.PetSize); num("busy", s.Busy); num("goods", s.Stock); put("aunt", s.AuntOn); num("nianfed", s.NianFed); put("niantame", s.NianTame); num("midnight", s.MidnightYear); num("volume", volume);
+                put("low", lowPower); put("battery", autoBattery); put("shown", shown); put("autohide", autoHide); put("desktoponly", desktopOnly); put("dock", inDock); sb.Append("offscreens=" + string.Join("|", Off) + "\n");
                 string tmp = FilePath + ".tmp"; File.WriteAllText(tmp, sb.ToString()); File.Move(tmp, FilePath, true);
             }
             catch (Exception ex) { Bridge.Log(ex); }
@@ -128,7 +129,7 @@ namespace CnyDesk
             catch (Exception ex) { Log(ex); return 0; }
         }
         // 0 显示 1 只在桌面上 2 全屏自动藏 3 音量
-        public static int Flag(int what) { return what == 0 ? (host.shown ? 1 : 0) : what == 1 ? (host.desktopOnly ? 1 : 0) : what == 2 ? (host.autoHide ? 1 : 0) : host.Volume; }
+        public static int Flag(int what) { return what == 0 ? (host.shown ? 1 : 0) : what == 1 ? (host.desktopOnly ? 1 : 0) : what == 2 ? (host.autoHide ? 1 : 0) : what == 4 ? (host.inDock ? 1 : 0) : host.Volume; }
         public static void SetShown(int on) { try { host.Shown = on == 1; } catch (Exception ex) { Log(ex); } }
         public static void Save() { host.Save(); }
 
@@ -249,17 +250,18 @@ namespace CnyDesk
         // 三个春联输入框的位置；返回 1 = 正在显示
         public static unsafe int PanelEdits(float* r) { for (int i = 0; i < 3; i++) { var q = host.UI.Edits[i]; r[i * 4] = q.X; r[i * 4 + 1] = q.Y; r[i * 4 + 2] = q.Width; r[i * 4 + 3] = q.Height; } return host.UI.EditsOn ? 1 : 0; }
         public static void SetCouplet(int i, IntPtr s) { sim.MyCouplet[i] = (Marshal.PtrToStringUTF8(s) ?? "").Trim(); }
-        public static unsafe int GetCouplet(int i, byte* o, int n) { var b = Encoding.UTF8.GetBytes(sim.MyCouplet[i] ?? ""); int m = Math.Min(n - 1, b.Length); for (int j = 0; j < m; j++) o[j] = b[j]; o[m] = 0; return m; }
+        // 0 1 2 = 自己写的三行；3 4 5 = 没写时用的默认那三行（输入框里的灰字提示）
+        public static unsafe int GetCouplet(int i, byte* o, int n) { var b = Encoding.UTF8.GetBytes((i < 3 ? sim.MyCouplet[i] : sim.Preset(0)[i - 3]) ?? ""); int m = Math.Min(n - 1, b.Length); for (int j = 0; j < m; j++) o[j] = b[j]; o[m] = 0; return m; }
 
         // ---- 壁纸、图标、菜单里的“放一场烟花” ----
         public static void Wallpaper(IntPtr bits, int w, int h) { try { using (var b = new Bitmap(w, h, w * 4, PixelFormat.Format32bppPArgb, bits)) using (var g = Graphics.FromImage(b)) Draw.Night(g, w, h); } catch (Exception ex) { Log(ex); } }
         public static void Icon(IntPtr bits, int n) { try { using (var b = new Bitmap(n, n, n * 4, PixelFormat.Format32bppPArgb, bits)) using (var g = Graphics.FromImage(b)) { g.SmoothingMode = SmoothingMode.AntiAlias; Draw.IconArt(g, n); } } catch (Exception ex) { Log(ex); } }
-        // 1 烟花 2 年兽 3 财神 4 舞狮 5 扫地 6 零点 7 吃饭 8 数羊 9 大姨 10 小人放烟花
+        // 1 烟花 2 年兽 3 财神 4 舞狮 5 扫地 6 零点 7 吃饭 8 数羊 9 大姨 10 小人放烟花 11 推车送货 12 小人点地上的
         public static int Play(int what)
         {
             try
             {
-                switch (what) { case 1: sim.StartShow(false); return 1; case 2: return sim.StartNian() ? 1 : 0; case 3: return sim.StartCaishen() ? 1 : 0; case 4: return sim.StartLion() ? 1 : 0; case 5: return sim.StartSweep() ? 1 : 0; case 6: sim.StartMidnight(); return 1; case 7: return sim.StartEat() ? 1 : 0; case 8: return sim.StartSheep() ? 1 : 0; case 9: return sim.StartAunt() ? 1 : 0; case 10: return sim.StartFireworkScene(true) ? 1 : 0; }
+                switch (what) { case 1: sim.StartShow(false); return 1; case 2: return sim.StartNian() ? 1 : 0; case 3: return sim.StartCaishen() ? 1 : 0; case 4: return sim.StartLion() ? 1 : 0; case 5: return sim.StartSweep() ? 1 : 0; case 6: sim.StartMidnight(); return 1; case 7: return sim.StartEat() ? 1 : 0; case 8: return sim.StartSheep() ? 1 : 0; case 9: return sim.StartAunt() ? 1 : 0; case 10: return sim.StartFireworkScene(true) ? 1 : 0; case 11: return sim.StartCart() ? 1 : 0; case 12: return sim.StartPlayToy() ? 1 : 0; }
             }
             catch (Exception ex) { Log(ex); }
             return 0;
