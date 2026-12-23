@@ -89,8 +89,9 @@ if ($panel) {
     $x = $cl[0] + [int]((64 + 104 * ($i % 4)) * $k); $y = $cl[1] + [int]((320 + 100 * [math]::Floor($i / 4)) * $k)
     if (-not [W]::On($panel.H, $x, $y)) { Say "     $($names[$i]) 被别的窗口挡住了，先关掉再点"; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1; [W]::SetWindowPos($panel.H, [IntPtr](-1), 0, 0, 0, 0, 3) | Out-Null; Start-Sleep 1 }
     Check "点得到$($names[$i])" ([W]::On($panel.H, $x, $y)); Click $x $y; [W]::SetCursorPos(420, 300) | Out-Null
-    Start-Sleep 5; Shot "$($names[$i])-5秒"; Start-Sleep 6; Shot "$($names[$i])-11秒"; if ($i -eq 6) { Start-Sleep 7; Shot '零点-18秒'; Start-Sleep 7; Shot '零点-25秒' }; Start-Sleep 12; ErrLog $names[$i]; if (-not (App)) { Check "点了$($names[$i])以后还在跑" $false; break }
+    Start-Sleep 5; Shot "$($names[$i])-5秒"; Start-Sleep 6; Shot "$($names[$i])-11秒"; if ($i -eq 6) { Start-Sleep 7; Shot '零点-18秒'; Start-Sleep 7; Shot '零点-25秒'; Start-Sleep 13; Shot '零点-40秒'; Start-Sleep 18; Shot '零点-60秒' }; Start-Sleep 12; ErrLog $names[$i]; if (-not (App)) { Check "点了$($names[$i])以后还在跑" $false; break }
   }
+  [W]::SetWindowPos($panel.H, [IntPtr](-2), 0, 0, 0, 0, 3) | Out-Null      # 上面可能置顶过，放回去，别压住贺年图
 }
 
 Say '== 另外两页'
