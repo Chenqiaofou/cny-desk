@@ -13,6 +13,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../src/*.cs" Exclude="../src/Win.cs;../src/Panel.cs" />
-    <Compile Include="Gdi.cs;Core.cs" />
+    <Compile Include="Gdi.cs;Pace.cs;Core.cs" />
   </ItemGroup>
 </Project>

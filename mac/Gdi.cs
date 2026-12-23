@@ -213,8 +213,10 @@ namespace System.Drawing
             CFRelease(cs); CFRelease(d); CFRelease(a); return l;
         }
         public static SizeF Measure(string s, Font f) { double a, d, l; IntPtr ln = Line(s, f); double w = CTLineGetTypographicBounds(ln, out a, out d, out l); CFRelease(ln); return new SizeF((float)w, (float)(f.Size * 1.32)); }
-        // 字的轮廓。系统会给每个角度、每个大小的字各存一张小图，晃来晃去的字一分钟能攒出几千张，
-        // 所以转着的、正在变大变小的字按轮廓画，不进系统那个缓存。彩色表情没有轮廓，返回 0，还走老办法
+        // 字的轮廓。系统会给每个角度、每个大小的字各存一张小图：晃来晃去、边飘边变大的字一分钟能攒出几千张，内存跟着涨。
+        // 所以桌面上的字（Graphics.Outline）和转着的字都按轮廓画：一句话只存一份 Base 号的轮廓，要多大就缩放多大。
+        // 彩色表情没有轮廓，Path 是 0，还走老办法
+        const float Base = 64;
         [DllImport(CT)] static extern IntPtr CTLineGetGlyphRuns(IntPtr l);
         [DllImport(CT)] static extern long CTRunGetGlyphCount(IntPtr r);
         [DllImport(CT)] static extern IntPtr CTRunGetAttributes(IntPtr r);
@@ -226,13 +228,14 @@ namespace System.Drawing
         [DllImport(CF)] static extern IntPtr CFArrayGetValueAtIndex(IntPtr a, long i);
         [DllImport(CF)] static extern IntPtr CFDictionaryGetValue(IntPtr d, IntPtr k);
         [StructLayout(LayoutKind.Sequential)] struct CFRange { public long At, N; }
-        class Shape { public IntPtr Path; public float Asc, Desc; }
+        class Shape { public IntPtr Path; public float Asc, Desc, W; }
         static readonly Dictionary<string, Shape> shapes = new Dictionary<string, Shape>();
+        public static int ShapeCount { get { return shapes.Count; } }
         static Shape ShapeOf(string s, Font f)
         {
-            string key = f.CT + "|" + s; Shape o; if (shapes.TryGetValue(key, out o)) return o;
+            string key = f.Name + ((f.Style & FontStyle.Bold) != 0 ? "|b|" : "|r|") + s; Shape o; if (shapes.TryGetValue(key, out o)) return o;
             if (shapes.Count > 200) { foreach (var v in shapes.Values) if (v.Path != IntPtr.Zero) CG.CGPathRelease(v.Path); shapes.Clear(); }
-            double a, d, l; IntPtr ln = Line(s, f); CTLineGetTypographicBounds(ln, out a, out d, out l); o = new Shape { Asc = (float)a, Desc = (float)d };
+            double a, d, l; IntPtr ln = Line(s, new Font(f.Name, Base, f.Style, GraphicsUnit.Pixel)); double w = CTLineGetTypographicBounds(ln, out a, out d, out l); o = new Shape { Asc = (float)a, Desc = (float)d, W = (float)w };
             IntPtr path = CG.CGPathCreateMutable(), runs = CTLineGetGlyphRuns(ln), kFont = Marshal.ReadIntPtr(Sym(true, "kCTFontAttributeName")); bool color = false;
             for (long i = 0; i < CFArrayGetCount(runs) && !color; i++)
             {
@@ -243,7 +246,8 @@ namespace System.Drawing
             CFRelease(ln); if (color) CG.CGPathRelease(path); else o.Path = path; shapes[key] = o; return o;
         }
 
-        // 在当前坐标系（y 向下）里，左上角 (x, y) 画一行。live = 正在转、正在变大变小
+        public static SizeF Measure(string s, Font f, bool live) { if (live) { var o = ShapeOf(s, f); if (o.Path != IntPtr.Zero) return new SizeF(o.W * f.Size / Base, f.Size * 1.32f); } return Measure(s, f); }
+        // 在当前坐标系（y 向下）里，左上角 (x, y) 画一行。live = 按轮廓画
         public static void Draw(IntPtr ctx, string s, Font f, float x, float y, bool live)
         {
             float lh = f.Size * 1.32f;
@@ -252,9 +256,9 @@ namespace System.Drawing
                 var o = ShapeOf(s, f);
                 if (o.Path != IntPtr.Zero)
                 {
-                    CG.CGContextTranslateCTM(ctx, x, y + (lh - (o.Asc + o.Desc)) / 2 + o.Asc); CG.CGContextScaleCTM(ctx, 1, -1); CG.CGContextBeginPath(ctx); CG.CGContextAddPath(ctx, o.Path);
+                    float q = f.Size / Base; CG.CGContextTranslateCTM(ctx, x, y + (lh - (o.Asc + o.Desc) * q) / 2 + o.Asc * q); CG.CGContextScaleCTM(ctx, q, -q); CG.CGContextBeginPath(ctx); CG.CGContextAddPath(ctx, o.Path);
                     // 系统画字会加粗一点点，轮廓描一圈细边，跟它一样粗：不然车一停，字就忽然变粗
-                    CG.CGContextSetLineWidth(ctx, .25); CG.CGContextSetLineJoin(ctx, 1); CG.CGContextDrawPath(ctx, 3); return;
+                    CG.CGContextSetLineWidth(ctx, .25 / q); CG.CGContextSetLineJoin(ctx, 1); CG.CGContextDrawPath(ctx, 3); return;
                 }
             }
             double a, d, l; IntPtr ln = Line(s, f); CTLineGetTypographicBounds(ln, out a, out d, out l);
@@ -315,7 +319,7 @@ namespace System.Drawing
     {
         IntPtr c; float[] m = { 1, 0, 0, 1, 0, 0 };
         RectangleF? clip;
-        public int Calls;
+        public int Calls; public bool Outline;      // Outline = 字都按轮廓画（桌面那几层用；控制窗口里的字不动，还用系统的画法，小字更清楚）
         public SmoothingMode SmoothingMode { get; set; }
         public CompositingMode CompositingMode { get; set; }
         public TextRenderingHint TextRenderingHint { get; set; }
@@ -398,15 +402,15 @@ namespace System.Drawing
         public void DrawArc(Pen p, float x, float y, float w, float h, float start, float sweep) { var gp = new GraphicsPath(); gp.AddArc(x, y, w, h, start, sweep); DrawPath(p, gp); }
         public void FillPath(Brush b, GraphicsPath gp) { Begin(); PathOf(gp); DoFill(b, gp.FillMode == FillMode.Alternate); End(); }
         public void DrawPath(Pen p, GraphicsPath gp) { Begin(); PathOf(gp); SetPen(p); CG.CGContextStrokePath(c); End(); }
-        public SizeF MeasureString(string s, Font f, PointF o, StringFormat sf) { float w = 0, h = 0; foreach (var ln in s.Split('\n')) { var z = CGText.Measure(ln, f); w = Math.Max(w, z.Width); h += z.Height; } return new SizeF(w, h); }
+        public SizeF MeasureString(string s, Font f, PointF o, StringFormat sf) { float w = 0, h = 0; foreach (var ln in s.Split('\n')) { var z = CGText.Measure(ln, f, Outline); w = Math.Max(w, z.Width); h += z.Height; } return new SizeF(w, h); }
         public void DrawString(string s, Font f, Brush b, float x, float y, StringFormat sf)
         {
             Ck(x, y); var lines = s.Split('\n'); var all = MeasureString(s, f, PointF.Empty, sf);
             float yy = y - (sf.LineAlignment == StringAlignment.Center ? all.Height / 2 : (sf.LineAlignment == StringAlignment.Far ? all.Height : 0));
-            bool live = Math.Abs(m[1]) + Math.Abs(m[2]) > 1e-4 || Math.Abs(m[0] - m[3]) > 1e-4 || Math.Abs(m[0] * 64 - Math.Round(m[0] * 64)) > .02;      // 平时的缩放都是整齐的数（1、1.5、2……）
+            bool live = Outline || Math.Abs(m[1]) + Math.Abs(m[2]) > 1e-4 || Math.Abs(m[0] - m[3]) > 1e-4 || Math.Abs(m[0] * 64 - Math.Round(m[0] * 64)) > .02;      // 平时的缩放都是整齐的数（1、1.5、2……）
             foreach (var ln in lines)
             {
-                var z = CGText.Measure(ln, f); float xx = x - (sf.Alignment == StringAlignment.Center ? z.Width / 2 : (sf.Alignment == StringAlignment.Far ? z.Width : 0));
+                var z = CGText.Measure(ln, f, live); float xx = x - (sf.Alignment == StringAlignment.Center ? z.Width / 2 : (sf.Alignment == StringAlignment.Far ? z.Width : 0));
                 Begin(); var sb = (SolidBrush)b; CG.CGContextSetRGBFillColor(c, sb.Color.R / 255.0, sb.Color.G / 255.0, sb.Color.B / 255.0, sb.Color.A / 255.0);
                 if (live) CG.CGContextSetRGBStrokeColor(c, sb.Color.R / 255.0, sb.Color.G / 255.0, sb.Color.B / 255.0, sb.Color.A / 255.0);
                 CGText.Draw(c, ln, f, xx, yy, live); End(); yy += z.Height;

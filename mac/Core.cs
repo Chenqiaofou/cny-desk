@@ -112,7 +112,7 @@ namespace CnyDesk
     {
         static readonly Sim sim = new Sim(); static readonly MacHost host = new MacHost(); static readonly Dictionary<int, Board> boards = new Dictionary<int, Board>();
         public static readonly Mixer Mix = new Mixer(); public static bool SoundOn;
-        static double lastMs; static double renderMs; static int warm, votes, liteVotes, capVotes, logged; static bool lo, lite, cap, low; static int div0 = 1;
+        static double lastMs; static int logged; static bool low; static int div0 = 1; static readonly Pace pace = new Pace();
 
         public static void Log(Exception ex)
         {
@@ -182,8 +182,8 @@ namespace CnyDesk
                 sim.Step(dt);
                 if (sim.Sounds.Count > 0) { if (host.Volume > 0) { foreach (int id in sim.Sounds) Mix.Play(id); SoundOn = true; } sim.Sounds.Clear(); }
                 if (sim.SaveWanted) { sim.SaveWanted = false; host.Save(); }
-                div0 = div = low || cap ? 2 : 1; sim.Cap = (low ? 1200 : 2600) - (lite ? 700 : 0); Draw.Lite = low || lite;
-                o->Divider = div; o->Lo = lo ? 1 : 0; o->SoundOn = SoundOn ? 1 : 0; SoundOn = false;
+                div0 = div = low || pace.Cap ? 2 : 1; sim.Cap = (low ? 1200 : 2600) - (pace.Lite ? 700 : 0); Draw.Lite = low || pace.Lite;
+                o->Divider = div; o->Lo = pace.Lo ? 1 : 0; o->SoundOn = SoundOn ? 1 : 0; SoundOn = false;
             }
             catch (Exception ex) { Log(ex); }
         }
@@ -202,23 +202,14 @@ namespace CnyDesk
         {
             try
             {
-                var b = Get(slot, bits, w, h, k, ox, oy); Draw.Render(b.G, b.Cv, sim, b.T, ref b.Dimmed); var t = b.T; int n = cols * rows; for (int i = 0; i < n; i++) used[i] = b.Dimmed ? (byte)1 : (byte)0; if (b.Dimmed) return;
+                var b = Get(slot, bits, w, h, k, ox, oy); b.G.Outline = true; Draw.Render(b.G, b.Cv, sim, b.T, ref b.Dimmed); var t = b.T; int n = cols * rows; for (int i = 0; i < n; i++) used[i] = b.Dimmed ? (byte)1 : (byte)0; if (b.Dimmed) return;
                 for (int y = 0; y < t.CH; y++) { int r = Math.Min(rows - 1, y * Tiles.Cell / cell), r2 = Math.Min(rows - 1, ((y + 1) * Tiles.Cell - 1) / cell); for (int x = 0; x < t.CW; x++) if (t.M[y * t.CW + x] != 0) { int c = Math.Min(cols - 1, x * Tiles.Cell / cell), c2 = Math.Min(cols - 1, ((x + 1) * Tiles.Cell - 1) / cell); used[r * cols + c] = 1; used[r * cols + c2] = 1; used[r2 * cols + c] = 1; used[r2 * cols + c2] = 1; } }
             }
             catch (Exception ex) { Log(ex); }
         }
         public static void Forget(int from, int to) { for (int i = from; i < to; i++) { Board b; if (boards.TryGetValue(i, out b)) { b.Free(); boards.Remove(i); } } }
 
-        // 画得慢就一级一级降：先降清晰度（2 倍 → 1.5 倍，烟花的光本来就是柔的），再少画点光，最后改 30 帧。闲下来再升回去
-        public static void Took(double ms)
-        {
-            if (warm < 40) { warm++; return; }      // 刚启动那几十帧包括现场编译代码，慢是正常的，不算数
-            renderMs = renderMs <= 0 ? ms : renderMs * .9 + ms * .1;
-            float d = div0;      // 30 帧时每帧有两倍的时间
-            if (!lo) { votes = renderMs > 8 * d ? votes + 1 : 0; if (votes > 12) { lo = true; votes = 0; } } else { votes = renderMs < 5 * d ? votes + 1 : 0; if (votes > 240) { lo = false; votes = 0; } }
-            if (!lite) { liteVotes = lo && renderMs > 10 * d ? liteVotes + 1 : 0; if (liteVotes > 30) { lite = true; liteVotes = 0; } } else { liteVotes = renderMs < 5 * d ? liteVotes + 1 : 0; if (liteVotes > 400) { lite = false; liteVotes = 0; } }
-            if (!cap) { capVotes = lite && d == 1 && renderMs > 14 ? capVotes + 1 : 0; if (capVotes > 30) { cap = true; capVotes = 0; } } else { capVotes = renderMs < 9 ? capVotes + 1 : 0; if (capVotes > 400) { cap = false; capVotes = 0; } }
-        }
+        public static void Took(double ms) { pace.Took(ms, div0); }      // 画得慢就降一级，闲下来再升回去，规则在 Pace.cs
 
         // ---- 声音：在声音线程里调 ----
         static readonly short[] tmp = new short[8192];
@@ -270,7 +261,7 @@ namespace CnyDesk
         public static unsafe int Stats(byte* o, int n)
         {
             var asm = new List<string>(); foreach (var a in AppDomain.CurrentDomain.GetAssemblies()) asm.Add(a.GetName().Name);
-            string s = "画一帧 " + renderMs.ToString("0.00") + " 毫秒 降清晰度=" + lo + " 少光=" + lite + " 30帧=" + (div0 == 2) + " 小人=" + sim.Pets.Count + " 客人=" + sim.Guests.Count + " 火星=" + sim.EmN + " 灯笼串=" + sim.Strings.Count + " 窗口=" + sim.Wins.Count + " 春联=" + (sim.Door != null) + " 手里=" + sim.Holding + " 摔炮=" + string.Join(" ", sim.Poppers.ConvertAll(p => p.State + ":" + (int)p.X + "," + (int)p.Y + " 速度 " + p.VX.ToString("0.0") + "," + p.VY.ToString("0.0"))) + " 第一个窗口=" + (sim.Wins.Count > 0 ? sim.Wins[0].Rect.ToString() : "无") + " 小人在=" + string.Join(" ", sim.Pets.ConvertAll(p => (int)p.X + "," + (int)(p.Bottom - p.H / 2))) + " 托管内存=" + GC.GetTotalMemory(false) / 1024 / 1024 + "MB GC=" + GC.CollectionCount(0) + " 出错=" + logged + " 程序集=" + string.Join(",", asm);
+            string s = "画一帧 " + pace.Ms.ToString("0.00") + " 毫秒 降清晰度=" + pace.Lo + " 少光=" + pace.Lite + " 30帧=" + (div0 == 2) + " 小人=" + sim.Pets.Count + " 客人=" + sim.Guests.Count + " 火星=" + sim.EmN + " 灯笼串=" + sim.Strings.Count + " 窗口=" + sim.Wins.Count + " 春联=" + (sim.Door != null) + " 手里=" + sim.Holding + " 摔炮=" + string.Join(" ", sim.Poppers.ConvertAll(p => p.State + ":" + (int)p.X + "," + (int)p.Y + " 速度 " + p.VX.ToString("0.0") + "," + p.VY.ToString("0.0"))) + " 第一个窗口=" + (sim.Wins.Count > 0 ? sim.Wins[0].Rect.ToString() : "无") + " 小人在=" + string.Join(" ", sim.Pets.ConvertAll(p => (int)p.X + "," + (int)(p.Bottom - p.H / 2))) + " 托管内存=" + GC.GetTotalMemory(false) / 1024 / 1024 + "MB GC=" + GC.CollectionCount(0) + " 出错=" + logged + " 程序集=" + string.Join(",", asm);
             var b = Encoding.UTF8.GetBytes(s); int m = Math.Min(n - 1, b.Length); for (int j = 0; j < m; j++) o[j] = b[j]; o[m] = 0; return m;
         }
     }
