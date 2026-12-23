@@ -27,14 +27,20 @@ namespace CnyDesk
         // 距离这一年正月初一几天：-1 除夕，0 初一，4 初五，14 元宵
         public static int Offset(DateTime d) { return (int)(d.Date - NewYear(d.Year)).TotalDays; }
         public static DateTime NextNewYear(DateTime now) { var a = NewYear(now.Year); return now < a ? a : NewYear(now.Year + 1); }
+        public static readonly string[] AnimalsEn = { "Rat", "Ox", "Tiger", "Rabbit", "Dragon", "Snake", "Horse", "Sheep", "Monkey", "Rooster", "Dog", "Pig" };
+        public static string AnimalEn(int y) { return AnimalsEn[((y - 4) % 12 + 12) % 12]; }
         public static string Animal(int y) { return Animals[((y - 4) % 12 + 12) % 12]; }
         // 今天是什么日子（给控制窗口看的一句话）
         public static string Say(DateTime now)
         {
-            int o = Offset(now); string an = Animal(now.Year);
+            int o = Offset(now), left = (int)(NextNewYear(now).Date.AddDays(-1) - now.Date).TotalDays; string an = Animal(now.Year);
+            if (!Lang.Zh)
+            {
+                if (o == -1) return "It’s Chinese New Year’s Eve!"; if (o == 0) return "Happy New Year! It’s the Year of the " + AnimalEn(now.Year); if (o == 4) return "Day 5: the God of Wealth visits"; if (o == 14) return "Happy Lantern Festival!";
+                if (o > 0 && o < 14) return "Day " + (o + 1) + " of the New Year"; return left + (left == 1 ? " day" : " days") + " to Chinese New Year’s Eve";
+            }
             if (o == -1) return "今天是除夕"; if (o == 0) return "大年初一，" + an + "年大吉"; if (o == 4) return "初五，迎财神"; if (o == 14) return "元宵节快乐";
             if (o > 0 && o < 14) return (o < 10 ? "正月初" + "一二三四五六七八九十"[o] : "正月十" + "一二三四"[o - 10]) + "，过年好";
-            int left = (int)(NextNewYear(now).Date.AddDays(-1) - now.Date).TotalDays;
             return "离除夕还有 " + left + " 天";
         }
     }
@@ -75,8 +81,8 @@ namespace CnyDesk
             if (Math.Abs(x) < 60 * S && y > -56 * S && y < 0) return TableTok;
             return null;
         }
-        static readonly string[] Fillings = { "猪肉大葱馅", "韭菜鸡蛋馅", "三鲜馅，鲜！", "玉米虾仁馅", "白菜粉条馅", "酸菜馅，开胃", "荠菜馅", "香菇鸡肉馅", "是糖馅的！" };
-        static readonly string[] Yuan = { "黑芝麻馅", "花生馅", "豆沙馅", "团团圆圆", "玫瑰馅，香！" };
+        static readonly Lines Fillings = new Lines(new[] { "猪肉大葱馅", "韭菜鸡蛋馅", "三鲜馅，鲜！", "玉米虾仁馅", "白菜粉条馅", "酸菜馅，开胃", "荠菜馅", "香菇鸡肉馅", "是糖馅的！" }, new[] { "Pork and scallion", "Chive and egg", "Pork and shrimp, so good!", "Shrimp and corn", "Cabbage and noodles", "Pickled cabbage, tangy", "Spring greens", "Chicken and mushroom", "This one’s candy!" });
+        static readonly Lines Yuan = new Lines(new[] { "黑芝麻馅", "花生馅", "豆沙馅", "团团圆圆", "玫瑰馅，香！" }, new[] { "Black sesame", "Peanut", "Red bean", "Round like a full moon", "Rose, smells great!" });
         public void TakeDumpling()
         {
             TableHop = 1; float x = TableX, y = TableY - 60 * S;
@@ -88,7 +94,7 @@ namespace CnyDesk
             if (DayOff == 14) { f.Text = Yuan[Rnd.Next(Yuan.Length)]; return; }
             f.Text = Rnd.Next(8) == 0 ? "$" : Fillings[Rnd.Next(Fillings.Length)];
         }
-        void TapTable() { TableHop = 1; for (int i = 0; i < 3; i++) AddPuff(TableX + RR(-30, 30) * S, TableY - 58 * S, 7 * S, 0.3f); if (!BigOn && !SceneOn("吃年夜饭")) StartEat(); }
+        void TapTable() { TableHop = 1; for (int i = 0; i < 3; i++) AddPuff(TableX + RR(-30, 30) * S, TableY - 58 * S, 7 * S, 0.3f); if (!BigOn && !SceneOn("吃年夜饭")) Book("吃年夜饭", StartEat); }
 
         void StepFlies(float sec)
         {
@@ -101,7 +107,7 @@ namespace CnyDesk
                     if (f.T > 0.55f && !f.Taken)
                     {
                         f.Taken = true;
-                        if (f.Text == "$") { Coins(f.X, f.Y, 16); Glitter(f.X, f.Y, 26 * S, 12); Note(f.X, f.Y - 20 * S, "吃到硬币啦！今年发大财", 1, 3f); Sound(6); foreach (var p in FreePets(true)) { p.HappyT = 2.5f; p.Do(Act.Cheer, 2f); } }
+                        if (f.Text == "$") { Coins(f.X, f.Y, 16); Glitter(f.X, f.Y, 26 * S, 12); Note(f.X, f.Y - 20 * S, Lang.T("吃到硬币啦！今年发大财", "A coin! You’ll be rich this year"), 1, 3f); Sound(6); foreach (var p in FreePets(true)) { p.HappyT = 2.5f; p.Do(Act.Cheer, 2f); } }
                         else Note(f.X, f.Y - 18 * S, f.Text, 2, 1.8f);
                     }
                 }
@@ -116,7 +122,8 @@ namespace CnyDesk
         }
 
         // ================= 红包 =================
-        static readonly string[] Wishes = { "恭喜发财", "万事如意", "代码无虫", "考试全过", "好运连连", "早睡早起", "心想事成", "岁岁平安", "大吉大利", "天天开心", "年年有余", "身体健康", "不掉头发", "逢考必过" };
+        static readonly Lines Wishes = new Lines(new[] { "恭喜发财", "万事如意", "代码无虫", "考试全过", "好运连连", "早睡早起", "心想事成", "岁岁平安", "大吉大利", "天天开心", "年年有余", "身体健康", "不掉头发", "逢考必过" }, new[] { "May you prosper", "May it all go your way", "Zero bugs", "Straight A’s", "Luck, luck, luck", "Good sleep all year", "May your wish come true", "Peace all year round", "Good luck ahead", "Happy every day", "Always a little extra", "Good health", "No bad hair days", "Pass every test" });
+        static string Riches { get { return Lang.T("招财进宝", "Riches ahead"); } }
         public Packet DropPacket(float x, float y, int kind)
         {
             if (Packets.Count >= 26) return null;
@@ -127,9 +134,9 @@ namespace CnyDesk
         {
             if (g.State >= 2) return;
             g.State = 2; g.T = 0; g.Rot = 0; Glitter(g.X, g.Y, 18 * S, 10); Sound(6);
-            if (g.Kind == 1) { Coins(g.X, g.Y, 9); Note(g.X, g.Y - 26 * S, "招财进宝", 1, 2f); return; }
-            bool money = by == null && !g.Money && !SceneOn("压岁钱") && !BigOn && Rnd.Next(5) == 0;
-            if (money || g.Money) { StartMom(g.X, g.Y); return; }
+            if (g.Kind == 1) { Coins(g.X, g.Y, 9); Note(g.X, g.Y - 26 * S, Riches, 1, 2f); return; }
+            bool money = by == null && !g.Money && !SceneOn("压岁钱") && !BigOn && !AllMine && Rnd.Next(5) == 0;
+            if (money || g.Money) { Hand(delegate { StartMom(g.X, g.Y); return true; }); return; }
             Note(g.X, g.Y - 26 * S, Wishes[Rnd.Next(Wishes.Length)], 1, 2.3f);
             for (int i = 0; i < 8; i++) AddBit(2, g.X, g.Y - 6 * S, RR(-3, 3) * S, -RR(2, 5) * S);
         }
@@ -171,7 +178,7 @@ namespace CnyDesk
             if (g.State != 1) yield break;
             g.State = 3; p.Prop = g.Kind == 0 ? Prop.Packet : Prop.Ingot; yield return .9f;
             if (!Here(sc, p)) yield break;
-            Note(p.X, p.HeadTopY - 8 * S, g.Kind == 0 ? Wishes[Rnd.Next(Wishes.Length)] : "招财进宝", 1, 1.9f); Glitter(p.X, p.HeadTopY, 14 * S, 6); p.Do(Act.Cheer, 1.2f); yield return 1.2f;
+            Note(p.X, p.HeadTopY - 8 * S, g.Kind == 0 ? Wishes[Rnd.Next(Wishes.Length)] : Riches, 1, 1.9f); Glitter(p.X, p.HeadTopY, 14 * S, 6); p.Do(Act.Cheer, 1.2f); yield return 1.2f;
         }
 
         // ================= 小人放烟花（重头戏一） =================
@@ -197,7 +204,7 @@ namespace CnyDesk
                 if (scared) { if (p.Prop != Prop.None) p.Prop = Prop.None; if (Math.Abs(p.X - x) < 150 * S) { p.Go(p.X + (p.X > x ? 1 : -1) * 90 * S, 1); } p.Do(Act.Ears, 1.0f); }
             }
         }
-        static readonly string[] FireLines = { "放烟花咯！", "看我的！", "嘿嘿，来一个", "都让开让开～" };
+        static readonly Lines FireLines = new Lines(new[] { "放烟花咯！", "看我的！", "嘿嘿，来一个", "都让开让开～" }, new[] { "Fireworks time!", "Watch this!", "Hehe, here goes", "Stand back, everyone~" });
         IEnumerator<float> FireworkRun(Scene sc, Pet a, float spot, bool dud)
         {
             // 1. 想到主意，从背后摸出一筒烟花（在窗口上的先跳下来）
@@ -303,8 +310,8 @@ namespace CnyDesk
             if (nianFedNow == 0)
             {
                 foreach (var p in kids) { p.Face(n.X); p.LookAt(n.X, n.Bottom - 60 * S, 2); p.HopV = 3 * p.U; p.HopY = .01f; p.AlarmT = 1.2f; p.Do(Act.Point); }
-                if (kids.Count > 0) Say(kids[0], "年兽来啦！！", 1.8f); yield return .8f;
-                n.Do(Act.Roar); n.LookAt(food, n.Bottom - 60 * S, 1); yield return .4f; Sound(7); Say(n, "嗷呜——！！", 1.5f); for (int i = 0; i < 3; i++) { AddFx(1, n.X + n.Dir * 30 * S, n.Bottom - n.H * .55f, (40 + i * 26) * S, .5f + i * .12f); }
+                if (kids.Count > 0) Say(kids[0], Lang.T("年兽来啦！！", "It’s the Nian!!"), 1.8f); yield return .8f;
+                n.Do(Act.Roar); n.LookAt(food, n.Bottom - 60 * S, 1); yield return .4f; Sound(7); Say(n, Lang.T("嗷呜——！！", "ROAAAR!!"), 1.5f); for (int i = 0; i < 3; i++) { AddFx(1, n.X + n.Dir * 30 * S, n.Bottom - n.H * .55f, (40 + i * 26) * S, .5f + i * .12f); }
                 foreach (var p in kids) p.Do(Act.Flinch); yield return 1.1f;
             }
             // 4. 冲向饭桌；小人分头去点鞭炮：一个挑起竹竿，其他人朝它脚边扔摔炮、砸窗口边挂着的那一挂
@@ -344,13 +351,13 @@ namespace CnyDesk
             if (nianFedNow > 0)
             {
                 foreach (var p in kids) if (Here(sc, p)) { p.Stop(); p.Do(Act.Think); p.Face(n.X); p.LookAt(n.X, n.Bottom - 50 * S, 6); }
-                n.Stop(); n.Do(Act.Eat); n.HappyT = 9; yield return 2.2f; n.Do(Act.Sit); Say(n, NianFed >= 3 && !NianTame ? "真好吃……我不走了！" : "真香……", 2f); yield return 2f;
+                n.Stop(); n.Do(Act.Eat); n.HappyT = 9; yield return 2.2f; n.Do(Act.Sit); Say(n, NianFed >= 3 && !NianTame ? Lang.T("真好吃……我不走了！", "So good… I’m staying!") : Lang.T("真香……", "Yum…"), 2f); yield return 2f;
                 foreach (var p in kids) if (Here(sc, p)) { p.Do(Act.Cheer, 1.6f); p.HappyT = 3; }
                 if (NianFed >= 3 && !NianTame)
                 {
                     NianTame = true; SaveWanted = true; Glitter(n.X, n.Bottom - n.H * .5f, 50 * S, 26); Hearts(n.X, n.Bottom - n.H, 6);
                     sc.Cast.Remove(n); sc.Own.Remove(n); Guests.Remove(n); n.Scene = null; n.Tame = true; n.Free = false; n.Do(Act.Cheer, 2); n.Think = 3; n.X = Clamp(n.X, g.Left + 40 * S, g.Right - 40 * S); Pets.Add(n);
-                    Note(n.X, n.HeadTopY - 16 * S, "年兽留下来过年了", 1, 3.5f); yield return 2f; yield break;
+                    Note(n.X, n.HeadTopY - 16 * S, Lang.T("年兽留下来过年了", "The Nian is staying for New Year"), 1, 3.5f); yield return 2f; yield break;
                 }
                 n.Do(Act.Wave, 1.4f); yield return 1.2f; n.Do(Act.None); n.Go(edge - 90 * S, 0); n.GoSpeed = 2.2f; while (!n.Arrived) yield return 0; yield break;
             }
@@ -362,7 +369,7 @@ namespace CnyDesk
             float w8 = 0; while (pc != null && Crackers.Contains(pc) && w8 < 4) { w8 += Sec; yield return 0; }
             // 6. 大家庆祝
             foreach (var p in kids) if (Here(sc, p)) { p.Prop = Prop.None; p.Stop(); p.HappyT = 4; p.Again(Act.Cheer, 2.4f); }
-            var hero = kids.Find(q => Here(sc, q)); if (hero != null) { Say(hero, "赶跑咯！", 1.8f); Confetti(hero.X, hero.Bottom - hero.H, 30); }
+            var hero = kids.Find(q => Here(sc, q)); if (hero != null) { Say(hero, Lang.T("赶跑咯！", "We did it!"), 1.8f); Confetti(hero.X, hero.Bottom - hero.H, 30); }
             yield return 2.4f;
         }
         // 让窗口上的人自己跑到边沿跳下来
@@ -397,7 +404,7 @@ namespace CnyDesk
                 if (t > next && c.X > m.Left + 60 * S && c.X < m.Right - 60 * S)
                 {
                     next = t + RR(.55f, 1.0f); c.Again(Act.Throw, .7f); var g = DropPacket(c.X - 18 * S, c.Bottom - 40 * S, Rnd.Next(4) == 0 ? 1 : 0); if (g != null) { g.VX = RR(-3.2f, .6f) * S; g.VY = -RR(1.5f, 3.4f) * S; }
-                    if (said == 0 && k > .25f) { said = 1; Say(c, "恭喜发财！", 2.4f); }
+                    if (said == 0 && k > .25f) { said = 1; Say(c, Lang.T("恭喜发财！", "May you prosper!"), 2.4f); }
                 }
                 if (c.Act == Act.None) c.Do(Act.Bow);
                 foreach (var p in Pets) if (p.Scene == null && p.State == 1 && p.Arrived && p.Act == Act.None && Math.Abs(p.X - c.X) < 320 * S) { p.LookAt(c.X, c.Bottom, 1); p.HappyT = 2; p.Do(Act.Cheer, 1.4f); p.Think = 1.6f; }
@@ -407,11 +414,11 @@ namespace CnyDesk
         }
 
         // ================= 妈妈：压岁钱先帮你存着 =================
-        static readonly string[] MomLines = { "妈先帮你存着", "妈替你保管，乖", "先放妈这儿，不会少你的" };
-        static readonly string[] MomBye = { "等你长大了再给你", "以后上学用", "都记着账呢" };
+        static readonly Lines MomLines = new Lines(new[] { "妈先帮你存着", "妈替你保管，乖", "先放妈这儿，不会少你的" }, new[] { "I’ll keep it safe for you", "Let Mom look after that", "Mom’s bank. Best rates in town" });
+        static readonly Lines MomBye = new Lines(new[] { "等你长大了再给你", "以后上学用", "都记着账呢" }, new[] { "You’ll get it when you’re older", "It’s for college", "I’m writing it all down" });
         public void StartMom(float x, float y)
         {
-            var f = new Fly(); f.Kind = 2; f.X = f.X0 = x; f.Y = f.Y0 = y - 34 * S; f.Life = 60; f.Text = "压岁钱"; Flies.Add(f); Note(x, y - 66 * S, "开到压岁钱 ¥" + new[] { "200", "500", "666", "888" }[Rnd.Next(4)] + "！", 1, 2.6f);
+            var f = new Fly(); f.Kind = 2; f.X = f.X0 = x; f.Y = f.Y0 = y - 34 * S; f.Life = 60; f.Text = "钱"; Flies.Add(f); Note(x, y - 66 * S, Lang.T("开到压岁钱 ¥", "New Year money! $") + new[] { "200", "500", "666", "888" }[Rnd.Next(4)] + Lang.T("！", ""), 1, 2.6f);
             if (MainGround == null) return;
             var sc = Begin("压岁钱", false); sc.It = MomRun(sc, f); sc.OnEnd = delegate { Flies.Remove(f); };
         }
@@ -429,7 +436,7 @@ namespace CnyDesk
         }
 
         // ================= 大姨：灵魂拷问 =================
-        static readonly string[] AuntAsk = { "期末考得怎么样呀？", "有对象了没有呀？", "怎么又在玩电脑？", "毕业了打算干啥呀？", "一个月挣多少钱呀？", "你看隔壁家小明……", "是不是又胖啦？", "学的啥？会修电脑不？", "几点睡的呀昨晚？" };
+        static readonly Lines AuntAsk = new Lines(new[] { "期末考得怎么样呀？", "有对象了没有呀？", "怎么又在玩电脑？", "毕业了打算干啥呀？", "一个月挣多少钱呀？", "你看隔壁家小明……", "是不是又胖啦？", "学的啥？会修电脑不？", "几点睡的呀昨晚？" }, new[] { "So, how were your finals?", "Seeing anyone yet?", "Still on that computer?", "What’s the plan after college?", "How much do they pay you?", "You know, your cousin is a doctor…", "Did you put on weight?", "You do computers? Mine’s slow…", "How late were you up?" });
         bool auntHappy;
         public bool StartAunt()
         {
@@ -440,7 +447,7 @@ namespace CnyDesk
         {
             var g = MainGround.Rect; auntHappy = false; var a = Guest(sc, 6, Main.Right + 50 * S, g.Top); a.Dir = -1; a.Turn = -1; a.Prop = Prop.Seeds;
             a.Go(Math.Max(g.Left + 80 * S, TableX - 150 * S), 0); a.GoSpeed = 1.7f; while (!a.Arrived) yield return 0;
-            a.Do(Act.Wave, .9f); Say(a, "哎哟，都在家呢？", 1.8f); yield return 1.5f; a.Do(Act.Crack); yield return 1.2f;
+            a.Do(Act.Wave, .9f); Say(a, Lang.T("哎哟，都在家呢？", "Oh good, everyone’s home!"), 1.8f); yield return 1.5f; a.Do(Act.Crack); yield return 1.2f;
             int n = 4 + Rnd.Next(2), last = -1;
             for (int i = 0; i < n && !auntHappy; i++)
             {
@@ -448,13 +455,13 @@ namespace CnyDesk
                 var kid = Nearest(FreePets(true), a.X, p => p.Child); if (kid != null && Math.Abs(kid.X - a.X) < 520 * S) { kid.Stop(); kid.Prop = Prop.None; kid.Face(a.X); kid.LookAt(a.X, a.Bottom - 50 * S, 3); kid.Sweat = 1.6f; kid.Do(i % 2 == 0 ? Act.Think : Act.Refuse, 2.2f); kid.Think = 3; }
                 float t = 0; while (t < 5.2f && !auntHappy) { t += Sec; if (R01() < .9f * Sec) { var h = a.HandWorld(true); var b = AddBit(4, h.X, h.Y, a.Dir * RR(.6f, 1.8f) * S, -RR(.6f, 1.6f) * S); if (b != null) { b.Color = 98; b.Life = 1.5f; b.R = 1.6f * S; } } yield return 0; }
             }
-            if (auntHappy) { a.HappyT = 9; Say(a, "哎呀，真懂事！", 2f); Hearts(a.X, a.HeadTopY, 4); yield return 2.2f; float t = 0; while (t < 9) { t += Sec; a.HappyT = 2; if (t > 4 && a.Act != Act.Crack) a.Do(Act.Crack); yield return 0; } Say(a, "真香，走啦～", 1.6f); }
-            else Say(a, "行，你们玩，我走啦", 1.8f);
+            if (auntHappy) { a.HappyT = 9; Say(a, Lang.T("哎呀，真懂事！", "Aww, such a good kid!"), 2f); Hearts(a.X, a.HeadTopY, 4); yield return 2.2f; float t = 0; while (t < 9) { t += Sec; a.HappyT = 2; if (t > 4 && a.Act != Act.Crack) a.Do(Act.Crack); yield return 0; } Say(a, Lang.T("真香，走啦～", "Tasty! Bye now~"), 1.6f); }
+            else Say(a, Lang.T("行，你们玩，我走啦", "OK, have fun. I’m off!"), 1.8f);
             a.Do(Act.Wave, 1.1f); yield return 1.2f; a.Do(Act.None); a.Go(Main.Right + 60 * S, 0); a.GoSpeed = 1.7f; while (!a.Arrived) yield return 0;
         }
 
         // ================= 数羊：半夜还开着电脑 =================
-        static readonly string[] Nums = { "一", "两", "三", "四", "五", "六", "七", "八" };
+        static readonly Lines Nums = new Lines(new[] { "一", "两", "三", "四", "五", "六", "七", "八" }, new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight" });
         public float FenceX = float.NaN; public float FenceA;
         public bool StartSheep()
         {
@@ -472,11 +479,11 @@ namespace CnyDesk
                 yield return .25f;
                 if (i == n - 1)
                 {
-                    s.Do(Act.Think); yield return .8f; Say(s, "第" + Nums[i] + "只……", 1.6f); yield return 1.2f; s.Do(Act.Sleep); yield return .8f;
-                    float zz = 0; while (zz < 6) { zz += .8f; var z = AddFx(5, s.X + 12 * S, s.Bottom - 34 * S, 7 * S, 1.8f); if (z != null) { z.VX = .35f * S; z.VY = -.5f * S; } if (zz > 1.4f && zz < 2.3f) Say(s, "……睡着了。你也早点睡", 4.5f); yield return .8f; }
-                    Say(s, "咩？", 1f); s.Do(Act.None); yield return .8f;
+                    s.Do(Act.Think); yield return .8f; Say(s, Lang.Zh ? "第" + Nums[i] + "只……" : "Sheep number " + Nums[i].ToLowerInvariant() + "…", 1.6f); yield return 1.2f; s.Do(Act.Sleep); yield return .8f;
+                    float zz = 0; while (zz < 6) { zz += .8f; var z = AddFx(5, s.X + 12 * S, s.Bottom - 34 * S, 7 * S, 1.8f); if (z != null) { z.VX = .35f * S; z.VY = -.5f * S; } if (zz > 1.4f && zz < 2.3f) Say(s, Lang.T("……睡着了。你也早点睡", "…fell asleep. You should too"), 4.5f); yield return .8f; }
+                    Say(s, Lang.T("咩？", "Baa?"), 1f); s.Do(Act.None); yield return .8f;
                 }
-                s.HopV = 4.9f * s.U; s.HopY = .01f; s.Go(fx + 46 * s.U, 0); s.GoSpeed = 2.5f; s.HappyT = 1; Note(fx, g.Top - 92 * S, Nums[i] + "只羊", 2, 1.8f); if (Rnd.Next(3) == 0) Sound(4);
+                s.HopV = 4.9f * s.U; s.HopY = .01f; s.Go(fx + 46 * s.U, 0); s.GoSpeed = 2.5f; s.HappyT = 1; Note(fx, g.Top - 92 * S, Nums[i] + Lang.T("只羊", " sheep"), 2, 1.8f); if (Rnd.Next(3) == 0) Sound(4);
                 while (!s.Arrived) yield return 0;
                 s.Go(Main.Right + 60 * S, 0); s.GoSpeed = 2.4f;
             }
@@ -518,19 +525,19 @@ namespace CnyDesk
             if (DayOff == 0)      // 初一不扫地
             {
                 a.Go(g.Left + g.Width * .3f, 0); a.GoSpeed = 1.8f; while (!a.Arrived) yield return 0;
-                a.Do(Act.Refuse); Say(a, "初一不扫，财都扫没了", 3f); yield return 3f; a.Do(Act.None); a.Go(Main.Left - 60 * S, 0); a.GoSpeed = 1.8f; while (!a.Arrived) yield return 0; yield break;
+                a.Do(Act.Refuse); Say(a, Lang.T("初一不扫，财都扫没了", "No sweeping today, or the luck goes too"), 3f); yield return 3f; a.Do(Act.None); a.Go(Main.Left - 60 * S, 0); a.GoSpeed = 1.8f; while (!a.Arrived) yield return 0; yield break;
             }
             float end = Math.Min(g.Right - 60 * S, ShowTable ? BoxX - 60 * S : g.Right), carry = 0; a.Do(Act.Sweep); a.Go(end, 0); a.GoSpeed = 2.0f; int said = 0;
             while (!a.Arrived)
             {
                 float got = TakeScraps(L, a.X + 26 * S, 9 * S, .55f * S * Sec * 60) + TakeScraps(L, a.X, 10 * S, .3f * S * Sec * 60); carry += got;
                 if (got > 1.5f * S && R01() < .3f) AddBit(0, a.X + 28 * S, g.Top - 3 * S, RR(.8f, 3f) * S, -RR(.6f, 2.2f) * S);
-                if (said == 0 && a.X > g.Left + g.Width * .3f) { said = 1; Say(a, "碎碎平安，碎碎平安～", 2.4f); }
+                if (said == 0 && a.X > g.Left + g.Width * .3f) { said = 1; Say(a, Lang.T("碎碎平安，碎碎平安～", "Red paper means good luck~"), 2.4f); }
                 yield return 0;
             }
             float h = Math.Min(L.Max, (float)Math.Sqrt(carry) * .22f), hw = Math.Max(20 * S, h * 2.6f); float cx = end + 34 * S;       // 扫成一堆
             for (int s = 0; s < 14; s++) { for (int j = 0; j < L.H.Length; j++) { float d = (g.Left + j - cx) / hw; if (d > -1 && d < 1) L.H[j] = Math.Max(L.H[j], h * (s + 1) / 14f * (1 - d * d)); } if (h > 1) { L.Any = true; L.Stamp++; } yield return .03f; }
-            a.Do(Act.Proud); Say(a, "干净咯", 1.4f); yield return 1.6f; a.Do(Act.None); a.Go(Main.Right + 60 * S, 0); a.GoSpeed = 1.9f; while (!a.Arrived) yield return 0;
+            a.Do(Act.Proud); Say(a, Lang.T("干净咯", "All clean"), 1.4f); yield return 1.6f; a.Do(Act.None); a.Go(Main.Right + 60 * S, 0); a.GoSpeed = 1.9f; while (!a.Arrived) yield return 0;
         }
 
         // ================= 吃年夜饭 =================
@@ -543,10 +550,11 @@ namespace CnyDesk
             if (sc.Cast.Count == 0) { sc.Over = true; Scenes.Remove(sc); return false; }
             sc.It = EatRun(sc); return true;
         }
+        static readonly Lines YumLines = new Lines(new[] { "真香！", "再来一个", "好烫好烫", "妈妈包的最好吃" }, new[] { "So good!", "One more", "Hot hot hot!", "Mom’s are the best" });
         IEnumerator<float> EatRun(Scene sc)
         {
             var who = sc.Cast.ToArray(); if (who.Length == 0) yield break;      // 刚要开饭，人就被拎走了
-            float[] seat = { -34, 34, 0 }; Say(who[0], DayOff == 14 ? "吃汤圆咯！" : "开饭啦！", 1.5f);
+            float[] seat = { -34, 34, 0 }; Say(who[0], DayOff == 14 ? Lang.T("吃汤圆咯！", "Sweet rice balls!") : Lang.T("开饭啦！", "Dinner time!"), 1.5f);
             foreach (var p in who) { p.Prop = Prop.None; p.Do(Act.None); Descend(p); }
             float t = 0; Func<int, bool> seated = i => { var p = who[i]; return !Here(sc, p) || (OnMain(p) && p.State == 1 && p.Arrived && Math.Abs(p.X - TableX - seat[i] * S) < 5 * S); };
             while (t < 26 && !(seated(0) && (who.Length < 2 || seated(1)) && (who.Length < 3 || seated(2))))
@@ -554,7 +562,7 @@ namespace CnyDesk
                 t += Sec; for (int i = 0; i < who.Length; i++) { var p = who[i]; if (Here(sc, p) && OnMain(p) && p.State == 1 && Math.Abs((p.Arrived ? p.X : p.Goal) - (TableX + seat[i] * S)) > 2) { p.Behind = true; p.Go(TableX + seat[i] * S, 1); p.GoSpeed = Clamp(Math.Abs(p.X - TableX) / (150 * S), 3.1f, 6f); } } yield return 0;
             }
             for (int i = 0; i < who.Length; i++) if (Here(sc, who[i]) && seated(i)) { who[i].Dir = i == 0 ? 1 : -1; who[i].Prop = Prop.Dumpling; who[i].Again(Act.Eat, 0); who[i].HappyT = 12; who[i].LookAt(TableX, TableY - 50 * S, 10); yield return .2f; }
-            yield return 3f; var q = Array.Find(who, p => Here(sc, p)); if (q != null) { Say(q, new[] { "真香！", "再来一个", "好烫好烫", "妈妈包的最好吃" }[Rnd.Next(4)], 1.8f); Hearts(q.X, q.HeadTopY, 2); }
+            yield return 3f; var q = Array.Find(who, p => Here(sc, p)); if (q != null) { Say(q, YumLines[Rnd.Next(YumLines.Length)], 1.8f); Hearts(q.X, q.HeadTopY, 2); }
             yield return 4f; foreach (var p in who) if (Here(sc, p)) { p.Behind = false; p.Prop = Prop.None; p.Do(Act.None); p.Go(Math.Max(MainGround.Rect.Left + 40 * S, TableX - RR(130, 330) * S), 0); } t = 0;
             while (t < 6 && Array.Exists(who, p => Here(sc, p) && !p.Arrived)) { t += Sec; yield return 0; }
         }
@@ -563,13 +571,13 @@ namespace CnyDesk
         public void StartMidnight()
         {
             if (Grounds.Count == 0) return;
-            foreach (var s in Scenes.ToArray()) Finish(s); Scenes.RemoveAll(s => s.Over); CountNum = -1;
+            foreach (var s in Scenes.ToArray()) Finish(s); Scenes.RemoveAll(s => s.Over); line.Clear(); CountNum = -1;
             var sc = Begin("零点", true); sc.It = MidnightRun(sc); sc.OnEnd = delegate { LanternBoost = 0; BigTextT = -1; };
         }
         IEnumerator<float> MidnightRun(Scene sc)
         {
             StartShow(true); LanternBoost = 1; Sound(5); int y = Clock.Year; if (Clock > Lunar.NewYear(y).AddDays(60)) y++;
-            BigText1 = "新年快乐"; BigText2 = Lunar.Animal(y) + "年大吉"; BigTextT = 0; BigTextLife = 9;
+            BigText1 = "新年快乐"; BigText2 = Lang.Zh ? Lunar.Animal(y) + "年大吉" : "Happy New Year " + y; BigTextT = 0; BigTextLife = 9;
             foreach (var c in Crackers) if (c.State == 0 && c.Vis) LightCracker(c); LightAllGoods(9);
             // 小人从各处跑过来，排成一排
             var row = Pets.FindAll(p => p.State != 2); foreach (var p in row) Join(sc, p); var g = MainGround.Rect; float mid = g.Left + g.Width * .5f, gap = 62 * S * PetK;
@@ -587,7 +595,8 @@ namespace CnyDesk
                 yield return 0;
             }
             for (int i = 0; i < row.Count; i++) if (Here(sc, row[i])) { row[i].Dir = i < row.Count / 2f ? 1 : -1; row[i].Again(Act.Bow, 0); }
-            if (row.Count > 0 && Here(sc, row[row.Count / 2])) Say(row[row.Count / 2], "给大家拜年啦！", 2.6f);
+            if (row.Count > 0 && Here(sc, row[row.Count / 2])) Say(row[row.Count / 2], Lang.T("给大家拜年啦！", "Happy New Year, everyone!"), 2.6f);
+            { float half = row.Count == 0 ? 0 : (row.Count - 1) / 2f * gap + 30 * S; OfferCard(mid - half, mid + half, g.Top); }
             yield return 4.6f; float left = 0;
             while (ShowOn && left < 40)
             {
@@ -601,23 +610,23 @@ namespace CnyDesk
         void GuestClicked(Pet g)
         {
             g.HopV = g.Kind == 4 ? 0 : 2 * g.U; if (g.HopV > 0) g.HopY = .01f;
-            if (g.Kind == 6) { if (!auntHappy) { auntHappy = true; Note(g.X, g.HeadTopY - 30 * S, "塞她一把瓜子", 2, 1.5f); } }
-            else if (g.Kind == 4) { g.Again(Act.Throw, .7f); Say(g, "恭喜发财，大吉大利！", 1.8f); Coins(g.X, g.Bottom - 40 * S, 8); for (int i = 0; i < 3; i++) { var p = DropPacket(g.X, g.Bottom - 40 * S, i == 0 ? 1 : 0); if (p != null) { p.VX = RR(-4, 4) * S; p.VY = -RR(2, 5) * S; } } }
-            else if (g.Kind == 5) Say(g, "压岁钱都给你存着呢", 1.8f);
-            else if (g.Kind == 7) Say(g, "乖，穿秋裤了没？", 1.8f);
-            else if (g.Kind == 3) { nianScared = Math.Max(nianScared, 1); Say(g, "嗷？", 1f); }
-            else if (g.Kind == 0) { Say(g, "咩～", 1.2f); Sound(4); }
+            if (g.Kind == 6) { if (!auntHappy) { auntHappy = true; Note(g.X, g.HeadTopY - 30 * S, Lang.T("塞她一把瓜子", "You hand her sunflower seeds"), 2, 1.5f); } }
+            else if (g.Kind == 4) { g.Again(Act.Throw, .7f); Say(g, Lang.T("恭喜发财，大吉大利！", "Good fortune, good luck!"), 1.8f); Coins(g.X, g.Bottom - 40 * S, 8); for (int i = 0; i < 3; i++) { var p = DropPacket(g.X, g.Bottom - 40 * S, i == 0 ? 1 : 0); if (p != null) { p.VX = RR(-4, 4) * S; p.VY = -RR(2, 5) * S; } } }
+            else if (g.Kind == 5) Say(g, Lang.T("压岁钱都给你存着呢", "It’s all saved up for you"), 1.8f);
+            else if (g.Kind == 7) Say(g, Lang.T("乖，穿秋裤了没？", "Are you wearing long johns?"), 1.8f);
+            else if (g.Kind == 3) { nianScared = Math.Max(nianScared, 1); Say(g, Lang.T("嗷？", "Rawr?"), 1f); }
+            else if (g.Kind == 0) { Say(g, Lang.T("咩～", "Baa~"), 1.2f); Sound(4); }
             else if (g.Kind == 8) { g.HopV = 3.4f * g.U; g.HopY = .01f; Confetti(g.X, g.Bottom - 60 * S, 14); }
         }
 
         // ================= 每帧：看日子、安排谁什么时候来 =================
-        float dayCheck;
+        float dayCheck; bool lineUp;
         void StepFest(float dt)
         {
             float sec = dt / 60f; Clock = NowFunc(); dayCheck -= sec; if (dayCheck <= 0) { dayCheck = 1; DayOff = Lunar.Offset(Clock); }
             TableHop = Math.Max(0, TableHop - 0.05f * dt); if (Dumplings < 9) { dumplingBack -= sec; if (dumplingBack <= 0) { Dumplings++; dumplingBack = 3; } }
             if (FenceA < 0) { FenceA = 0; FenceX = float.NaN; }
-            if (BigTextT >= 0) { BigTextT += sec; if (BigTextT > BigTextLife) BigTextT = -1; }
+            StepCard(sec); if (BigTextT >= 0) { BigTextT += sec; if (BigTextT > BigTextLife) BigTextT = -1; }
             foreach (var c in Crackers) if (c.Pole != null) PlacePole(c);
             StepFlies(sec);
 
@@ -626,20 +635,22 @@ namespace CnyDesk
             if (left <= 24 * 3600)
             {
                 if (Countdown) { var ts = TimeSpan.FromSeconds(Math.Ceiling(left)); CountText = (ts.TotalHours >= 24 ? "24" : ts.Hours.ToString("00")) + ":" + ts.Minutes.ToString("00") + ":" + ts.Seconds.ToString("00"); }
-                if (left <= 10 && left > 0) { num = (int)Math.Ceiling(left); CountPhase = 1 - (float)(left - Math.Floor(left)); if (CountPhase >= 1) CountPhase = 0; }
+                if (Countdown && left <= 10 && left > 0) { num = (int)Math.Ceiling(left); CountPhase = 1 - (float)(left - Math.Floor(left)); if (CountPhase >= 1) CountPhase = 0; }
             }
             if (num != CountNum) { if (num > 0) { Sound(5); if (num == 10) { EndScene("放烟花"); EndScene("送年货"); EndScene("点着玩"); EndScene("年兽来了"); EndScene("大姨"); EndScene("吃年夜饭"); } foreach (var p in Pets) if (p.State == 1 && p.Scene == null) { p.HopV = 2 * p.U; p.HopY = .01f; p.HappyT = 1.2f; } } CountNum = num; }
             countBig += ((num > 0 ? 1 : 0) - countBig) * 0.1f * dt; if (countBig < .01f) countBig = 0;
             var ty = Lunar.NewYear(Clock.Year);
             if (Clock >= ty && Clock < ty.AddHours(1) && MidnightYear != Clock.Year) { MidnightYear = Clock.Year; SaveWanted = true; StartMidnight(); return; }     // 错过一小时以内也补放
 
+            StepLine(sec); lineUp = false;
             if (!AutoScenes || num > 0 || (left < 60 && left > 0)) return;
             // 平时：各种小剧情轮着来，大的一次只来一个
             tFire -= sec; tNian -= sec; tCai -= sec; tAunt -= sec; tLion -= sec; tSweep -= sec; tEat -= sec; tSheep -= sec; tPlay -= sec; float k = BusyK; int have = GoodsLeft(), want = WantGoods();
             if (want == 0 || have * 3 > want) tCart = Math.Max(tCart, 9 * k); else tCart -= sec;      // 地上快放完了，过一会儿推车再来
-            if (BigOn || SceneOn("送年货")) return;
+            if (BigOn || SceneOn("送年货") || line.Count > 0) return;
+            if (Full) { lineUp = tFire <= 0 || tNian <= 0 || tCai <= 0 || tAunt <= 0 || tLion <= 0 || tEat <= 0 || tCart <= 0; return; }      // 有正经的在等空位：小打小闹的先别开新的
             if (tCart <= 0) { if (SceneOn("放烟花") || SceneOn("大姨") || SceneOn("扫地") || SceneOn("数羊") || SceneOn("点着玩")) tCart = 1.5f; else tCart = StartCart() ? RR(12, 26) * k : 5; return; }
-            if (tPlay <= 0) { tPlay = have >= 2 && !SceneOn("放烟花") && !SceneOn("点着玩") && StartPlayToy() ? RR(50, 110) * k : 8; }
+            if (tPlay <= 0) { tPlay = have >= 2 && !SceneOn("放烟花") && !SceneOn("点着玩") && StartPlayToy() ? RR(50, 110) * k : 8; if (Full) return; }
             bool night = Clock.Hour >= 1 && Clock.Hour < 5;
             if (tFire <= 0) { tFire = StartFireworkScene(false) ? RR(120, 240) * k : 6; }
             else if (tNian <= 0 && !SceneOn("放烟花") && !SceneOn("大姨") && !SceneOn("数羊") && !SceneOn("扫地")) { tNian = !NianTame && StartNian() ? RR(900, 1500) * k : 60; }

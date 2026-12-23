@@ -77,11 +77,12 @@ namespace CnyDesk
         }
 
         // ================= 推车送货 =================
-        static readonly string[] CartLines = { "年货到咯～", "让一让，烟花来啦！", "咩～送货上门" }, CartBye = { "咦？车呢？", "收工！", "点着玩吧～", "下回见～" };
+        static readonly Lines CartLines = new Lines(new[] { "年货到咯～", "让一让，烟花来啦！", "咩～送货上门" }, new[] { "Fireworks delivery~", "Coming through!", "Baa~ special delivery" }), CartBye = new Lines(new[] { "咦？车呢？", "收工！", "点着玩吧～", "下回见～" }, new[] { "Huh? Where’s my cart?", "All done!", "Have fun with these~", "See you next time~" });
+        public bool NeedGoods { get { return GoodsLeft() < (Stock > 0 ? WantGoods() : 7) + 4; } }      // 地上还放得下吗
         public bool StartCart()
         {
             if (BigOn || MainGround == null || TheCart != null || SceneOn("送年货") || GoodsHi - GoodsLo < 120 * S) return false;
-            int want = Stock > 0 ? WantGoods() : 7, n = want - GoodsLeft(); if (GoodsLeft() >= want + 4) return false; n = Math.Max(3, n);
+            int want = Stock > 0 ? WantGoods() : 7, n = want - GoodsLeft(); if (!NeedGoods) return false; n = Math.Max(3, n);
             var sc = Begin("送年货", false); var g = MainGround.Rect; float u = ToyU; var c = new Cart(); var w = Guest(sc, 0, Main.Left - 110 * u, g.Top); w.Var = 1; w.Dir = 1; w.Turn = 1; w.HappyT = 99; w.Do(Act.Push); c.Who = w; c.X = w.X + 57 * u; c.Y = g.Top;
             var kinds = new List<int>(); while (kinds.Count < n) { var bag = new List<int> { 0, 1, 2, 3, 4, 5 }; while (bag.Count > 0) { int i = Rnd.Next(bag.Count); kinds.Add(bag[i]); bag.RemoveAt(i); } }      // 每样都有，再打乱
             for (int i = 0; i < n; i++) { var t = new Toy(); t.Kind = kinds[i]; t.Color = Rnd.Next(4); t.Style = Rnd.Next(FireColors.Length); c.Load.Add(t); }
@@ -100,7 +101,7 @@ namespace CnyDesk
             while (Here(sc, w) && !w.Arrived)
             {
                 if (!said && w.X > Main.Left + 30 * u) { said = true; Say(w, CartLines[Rnd.Next(CartLines.Length)], 2.2f); }
-                if (!greet && c.X > Main.Left + 60 * u) { greet = true; Pet one = null; foreach (var p in FreePets(true)) { p.Stop(); p.Prop = Prop.None; p.Face(c.X); p.LookAt(c.X, c.Y - 30 * u, 3); p.HappyT = 3; p.Do(Act.Cheer, 1.6f); p.Think = 2.4f; one = p; } if (one != null) Say(one, "有烟花放啦！", 1.8f); }
+                if (!greet && c.X > Main.Left + 60 * u) { greet = true; Pet one = null; foreach (var p in FreePets(true)) { p.Stop(); p.Prop = Prop.None; p.Face(c.X); p.LookAt(c.X, c.Y - 30 * u, 3); p.HappyT = 3; p.Do(Act.Cheer, 1.6f); p.Think = 2.4f; one = p; } if (one != null) Say(one, Lang.T("有烟花放啦！", "Yay, fireworks!"), 1.8f); }
                 if (k < sp.Count - 2 && c.X > Main.Left + 36 * u && c.X > sp[k] - 46 * u) { TossNext(c, sp[k]); k++; yield return .16f; continue; }      // 一路走一路颠出来
                 yield return 0;
             }
@@ -110,7 +111,7 @@ namespace CnyDesk
             yield return .5f; c.TiltWant = 0; yield return .35f; if (!Here(sc, w)) yield break;
             // 松手，嘭，车没了
             w.Do(Act.Proud); w.Go(w.X - 12 * u, 3); yield return .75f; CartPoof(c); w.Do(Act.Flinch); w.HopV = 3 * w.U; w.HopY = .01f; yield return .55f; if (!Here(sc, w)) yield break;
-            if (!toldHow) { toldHow = true; w.Do(Act.Wave); Say(w, "点一下就能放哦～", 2.8f); yield return 2.2f; }
+            if (!toldHow) { toldHow = true; w.Do(Act.Wave); Say(w, Lang.T("点一下就能放哦～", "Click one to light it~"), 2.8f); yield return 2.2f; }
             else { int i = Rnd.Next(CartBye.Length); w.Do(i == 0 ? Act.Think : Act.Wave); if (i == 0) AddFx(6, w.X, w.HeadTopY - 4 * S, 9 * S, 1f); Say(w, CartBye[i], 1.9f); yield return 1.6f; }
             w.Do(Act.None); w.Go(Main.Left - 60 * u, 1); w.GoSpeed = 3.4f; while (!w.Arrived) yield return 0;
         }

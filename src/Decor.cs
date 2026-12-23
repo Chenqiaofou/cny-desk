@@ -36,6 +36,13 @@ namespace CnyDesk
             new[] { "一键敲开新岁月", "满屏绽放好烟花", "开机大吉" },
             new[] { "代码无虫千事顺", "电源常满一年安", Crash },
         };
+        // 英文界面里点到哪一副，就用一句话说说写的是什么
+#if MAC
+        const string CrashEn = "no spinning wheel";
+#else
+        const string CrashEn = "no blue screen";
+#endif
+        public static readonly string[] CoupletsEn = { "“Fireworks greet the year, lights await you home”", "“One key opens the year, fireworks fill the screen”", "“No bugs, a full battery, and " + CrashEn + "”" };
         public readonly List<LanternString> Strings = new List<LanternString>();
         public Gate Door, OldDoor;
         public float FuAng, FuTo;                    // 福字转到多少度
@@ -163,11 +170,11 @@ namespace CnyDesk
         void TapFu()
         {
             FuTo += 180; bool down = ((int)(FuTo / 180) & 1) == 1; Glitter(Door.FuX, Door.FuY, Door.FuS * .6f, 10);
-            Note(Door.FuX + 34 * S, Door.FuY - Door.FuS * .8f, down ? "福到了！" : "福气满满", 1, 2f);
+            Note(Door.FuX + 34 * S, Door.FuY - Door.FuS * .8f, down ? Lang.T("福到了！", "Luck has arrived!") : Lang.T("福气满满", "Full of luck"), 1, 2f);
         }
 
         // 元宵：灯笼上挂灯谜，点一下出谜面，再点一下出谜底
-        static readonly string[] Riddles = { "麻屋子，红帐子，里头住着白胖子|花生", "千条线，万条线，掉到水里看不见|雨", "五个兄弟，住在一起，名字不同，高矮不齐|手指", "有面没有口，有脚没有手|桌子", "上边毛，下边毛，中间一颗黑葡萄|眼睛", "身穿绿衣裳，肚里水汪汪|西瓜", "你哭它也哭，你笑它也笑|镜子", "半个朋友没了|月", "一口咬掉牛尾巴|告" };
+        static readonly Lines Riddles = new Lines(new[] { "麻屋子，红帐子，里头住着白胖子|花生", "千条线，万条线，掉到水里看不见|雨", "五个兄弟，住在一起，名字不同，高矮不齐|手指", "有面没有口，有脚没有手|桌子", "上边毛，下边毛，中间一颗黑葡萄|眼睛", "身穿绿衣裳，肚里水汪汪|西瓜", "你哭它也哭，你笑它也笑|镜子", "半个朋友没了|月", "一口咬掉牛尾巴|告" }, new[] { "What has hands but can’t clap?|A clock", "What gets wetter the more it dries?|A towel", "What has keys but opens no doors?|A piano", "The more you take, the more you leave behind|Footsteps", "What has a neck but no head?|A bottle", "Full of holes, but it holds water|A sponge", "What goes up and never comes down?|Your age", "What has teeth but can’t bite?|A comb", "What can you catch but never throw?|A cold" });
         public Lantern RiddleAt(PointF p)
         {
             if (DayOff != 14) return null;
@@ -178,7 +185,7 @@ namespace CnyDesk
         {
             a.AngV += .05f; int k = a.Riddle; if (k < 0) k = Rnd.Next(Riddles.Length); var q = Riddles[k].Split('|');
             Bubbles.RemoveAll(b => b.Style == 1); float x = Clamp(a.X, Main.Left + 150 * S, Main.Right - 150 * S);
-            if (a.Riddle < 0) { a.Riddle = k; Note(x, a.Y + a.R * 5, q[0], 1, 9f); } else { a.Riddle = -1; Note(x, a.Y + a.R * 5, "谜底：" + q[1], 1, 3f); Glitter(a.X, a.Y + a.R * 1.5f, a.R, 10); }
+            if (a.Riddle < 0) { a.Riddle = k; Note(x, a.Y + a.R * 5, q[0], 1, 9f); } else { a.Riddle = -1; Note(x, a.Y + a.R * 5, Lang.T("谜底：", "Answer: ") + q[1], 1, 3f); Glitter(a.X, a.Y + a.R * 1.5f, a.R, 10); }
         }
 
         void StepDecor(float dt)
