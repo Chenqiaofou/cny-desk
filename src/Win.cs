@@ -542,8 +542,8 @@ namespace CnyDesk
             foreach (var sf in surfaces)
             {
                 if (sf.HiddenFull) continue;
-                bool dm = sf.Dimmed; Draw.Render(sf.G, sf.Cv, Sim, sf.Marks, ref dm); sf.Dimmed = dm;
-                sf.Present();
+                bool dm = sf.Dimmed, moved = Draw.Render(sf.G, sf.Cv, Sim, sf.Marks, ref dm); sf.Dimmed = dm;
+                if (moved) sf.Present();
             }
             double ms = (clock.ElapsedTicks - r0) * 1000.0 / Stopwatch.Frequency;
             renderMs = renderMs <= 0 ? ms : renderMs * 0.9 + ms * 0.1;
@@ -651,18 +651,18 @@ namespace CnyDesk
         [DllImport("winmm.dll")] static extern int waveOutReset(IntPtr h);
         [DllImport("winmm.dll")] static extern int waveOutClose(IntPtr h);
 
-        static readonly Mixer mixer = new Mixer(); static readonly AutoResetEvent wake = new AutoResetEvent(false); static Thread th; static int fails;
+        static readonly Mixer mixer = new Mixer(); static readonly AutoResetEvent wake = new AutoResetEvent(false); static Thread th; static volatile int fails, failAt;
         public static void SetVolume(int v) { mixer.Volume = v == 1 ? .28f : (v == 2 ? .55f : .95f); if (v == 0) mixer.Clear(); }
         public static void Quiet() { mixer.Clear(); }
         public static void Play(int id)
         {
-            if (fails > 3) return; mixer.Play(id);
+            if (fails > 3 && unchecked(Environment.TickCount - failAt) < 30000) return; mixer.Play(id);      // 打不开声卡（没插音响、耳机拔了）：隔 30 秒再试，插上以后自己就有声音了
             if (th == null) { th = new Thread(Run); th.IsBackground = true; th.Name = "CnyDesk sound"; th.Start(); }
             wake.Set();
         }
         static void Run()
         {
-            while (fails <= 3) { wake.WaitOne(); try { Session(); fails = 0; } catch (Exception ex) { fails++; mixer.Clear(); Program.Log(ex); } }
+            while (true) { wake.WaitOne(); try { Session(); fails = 0; } catch (Exception ex) { failAt = Environment.TickCount; if (++fails <= 3) Program.Log(ex); mixer.Clear(); } }
         }
         static void Session()
         {
@@ -766,7 +766,10 @@ namespace CnyDesk
                 sb.AppendLine("autohide=" + (o.AutoHideFull ? 1 : 0));
                 sb.AppendLine("desktoponly=" + (o.DesktopOnly ? 1 : 0));
                 sb.AppendLine("offscreens=" + string.Join("|", new List<string>(o.OffScreens).ToArray()));
-                File.WriteAllText(FilePath, sb.ToString());
+                // 先写到旁边再换过去：写到一半断电，原来的设置还在
+                string tmp = FilePath + ".tmp"; File.WriteAllText(tmp, sb.ToString());
+                try { if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null); else File.Move(tmp, FilePath); }
+                catch { File.WriteAllText(FilePath, sb.ToString()); }
             }
             catch { }
         }
@@ -931,27 +934,43 @@ namespace CnyDesk
     {
         static string LnkPath { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "除夕桌面.lnk"); } }
 
+        // 直接用系统的快捷方式接口（带 W 的那套，认所有文字）。
+        // WScript.Shell 会先把文件名转成系统编码：英文系统上“除夕桌面”变成 ????，存不下来
+        [ComImport, Guid("00021401-0000-0000-C000-000000000046")] class ShellLink { }
+        [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
+        interface IShellLinkW      // 顺序不能动，少一个都会错位
+        {
+            void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder file, int cch, IntPtr fd, uint flags);
+            void GetIDList(out IntPtr pidl);
+            void SetIDList(IntPtr pidl);
+            void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder s, int cch);
+            void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string s);
+            void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder s, int cch);
+            void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string s);
+            void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder s, int cch);
+            void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string s);
+            void GetHotkey(out short key);
+            void SetHotkey(short key);
+            void GetShowCmd(out int cmd);
+            void SetShowCmd(int cmd);
+            void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder s, int cch, out int index);
+            void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string s, int index);
+            void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string s, uint reserved);
+            void Resolve(IntPtr hwnd, uint flags);
+            void SetPath([MarshalAs(UnmanagedType.LPWStr)] string s);
+        }
+
         public static bool Create()
         {
-            object sh = null, sc = null;
+            object o = null; string exe = Application.ExecutablePath;
             try
             {
-                Type t = Type.GetTypeFromProgID("WScript.Shell");
-                if (t == null) return false;
-                sh = Activator.CreateInstance(t);
-                sc = t.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, sh, new object[] { LnkPath });
-                Type st = sc.GetType();
-                st.InvokeMember("TargetPath", BindingFlags.SetProperty, null, sc, new object[] { Application.ExecutablePath });
-                st.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, sc, new object[] { Path.GetDirectoryName(Application.ExecutablePath) });
-                st.InvokeMember("Description", BindingFlags.SetProperty, null, sc, new object[] { "除夕桌面 控制窗口" });
-                st.InvokeMember("Save", BindingFlags.InvokeMethod, null, sc, null);
+                o = new ShellLink(); var l = (IShellLinkW)o;
+                l.SetPath(exe); l.SetWorkingDirectory(Path.GetDirectoryName(exe)); l.SetDescription("除夕桌面 控制窗口"); l.SetIconLocation(exe, 0);
+                ((System.Runtime.InteropServices.ComTypes.IPersistFile)o).Save(LnkPath, true);
             }
-            catch (Exception ex) { Program.Log(ex); }
-            finally
-            {
-                if (sc != null && Marshal.IsComObject(sc)) Marshal.FinalReleaseComObject(sc);
-                if (sh != null && Marshal.IsComObject(sh)) Marshal.FinalReleaseComObject(sh);
-            }
+            catch (Exception ex) { Program.Log(ex); return false; }
+            finally { if (o != null && Marshal.IsComObject(o)) Marshal.FinalReleaseComObject(o); }
             return File.Exists(LnkPath);
         }
 
@@ -1031,6 +1050,7 @@ namespace CnyDesk
             try { oldCtx = Native.SetThreadDpiAwarenessContext(new IntPtr(-2)); } catch { }
             try
             {
+                if (panel != null && !panel.IsDisposed && !panel.Fits()) { Save(); panel.Dispose(); }      // 换过分辨率：按新的屏幕重新开一个
                 if (panel == null || panel.IsDisposed)
                 {
                     Icon fi = null;
@@ -1040,7 +1060,7 @@ namespace CnyDesk
                 panel.SyncState();
                 panel.Show();
                 if (panel.WindowState == FormWindowState.Minimized) panel.WindowState = FormWindowState.Normal;
-                panel.Activate(); panel.BringToFront();
+                panel.KeepInside(); panel.Activate(); panel.BringToFront();
             }
             catch (Exception ex) { Program.Log(ex); Balloon("控制窗口打不开，错误已记到 error.log。右键托盘图标还能用。"); }
             finally { if (oldCtx != IntPtr.Zero) try { Native.SetThreadDpiAwarenessContext(oldCtx); } catch { } }
@@ -1118,12 +1138,15 @@ namespace CnyDesk
 
     static class Program
     {
+        static int logged;
         public static void Log(Exception ex)
         {
+            if (++logged > 200) return;
             try
             {
-                Directory.CreateDirectory(Settings.Dir);
-                File.AppendAllText(Path.Combine(Settings.Dir, "error.log"), DateTime.Now + Environment.NewLine + ex + Environment.NewLine + Environment.NewLine);
+                Directory.CreateDirectory(Settings.Dir); string f = Path.Combine(Settings.Dir, "error.log");
+                if (File.Exists(f) && new FileInfo(f).Length > 300 * 1024) File.Delete(f);      // 每一帧都出错时，别把硬盘写满
+                File.AppendAllText(f, DateTime.Now + Environment.NewLine + ex + Environment.NewLine + Environment.NewLine);
             }
             catch { }
         }

@@ -26,7 +26,7 @@ namespace CnyDesk
     // 烟花筒。State: 0 被抱着 1 放在地上 2 引线在烧 3 正在发射 4 放完了 5 哑火 6 从手里掉下来
     public class Tube
     {
-        public float X, Y, VY, T, Kick, Fade = 1, ShotT, Wait; public int State, Shots, Kind, Color; public Pet Owner; public bool Dud, ByUser, Stay;      // Stay = 推车送来的，一直留在地上等人点
+        public float X, Y, VY, T, Kick, Fade = 1, ShotT, Wait; public int State, Shots, Kind, Color; public Pet Owner; public Ledge On; public int Was; public bool Dud, ByUser, Stay;      // Stay = 推车送来的，一直留在地上等人点；On = 站在哪个窗口顶上（地上 = null）；Was = 掉下去之前在干什么
         public const float FuseLen = 1.7f;
     }
 
@@ -230,6 +230,8 @@ namespace CnyDesk
             var t = new Tube(); t.X = x; t.Y = y; t.State = state; t.Kind = Rnd.Next(4); t.Color = Rnd.Next(FireColors.Length); t.Shots = Rnd.Next(3, 6); Tubes.Add(t);
             return t;
         }
+        // 脚下的窗口没了：掉下去，落地以后接着干刚才的事（在烧的接着烧，在放的接着放）
+        void DropTube(Tube t) { t.On = null; t.Was = t.State; t.State = 6; t.VY = 0; }
         public void LightTube(Tube t) { if (t.State != 1 && t.State != 5) return; t.State = 2; t.T = 0; t.ByUser = true; t.Dud = false; Spark(t.X + 6 * S, t.Y - 28 * S * PetK, 6 * S, 0); }
 
         int PickType()
@@ -260,9 +262,10 @@ namespace CnyDesk
                 {
                     float py = t.Y; t.VY += G * dt; t.Y += t.VY * dt; Ledge L; float s = SurfaceUnder(t.X, py - 3 * S, out L);
                     if (L == null) s = FloorAt(t.X, t.Y);
-                    if (t.Y >= s) { t.Y = s; t.State = 1; t.T = 0; t.Kick = 0.6f; }
+                    if (t.Y >= s) { t.Y = s; t.State = t.Was > 0 ? t.Was : 1; t.Was = 0; t.T = 0; t.VY = 0; t.Kick = 0.6f; t.On = L != null && !L.Ground ? L : null; }
                     continue;
                 }
+                if (t.On != null) { int ix = t.On.Idx(t.X); if (!t.On.In(ix) || !t.On.Vis[ix]) { DropTube(t); continue; } }      // 窗口被挡住了：掉下去
                 if (t.State != 4) { var gd = GroundAt(t.X, t.Y); if (gd != null) t.X = Clamp(t.X, gd.Rect.Left + 20 * S, gd.Rect.Right - 20 * S); }
                 if (t.State == 2)
                 {

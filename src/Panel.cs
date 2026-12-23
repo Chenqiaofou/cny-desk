@@ -12,14 +12,15 @@ namespace CnyDesk
     class ControlForm : Form, IHost
     {
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, string l);
-        readonly App app; readonly Overlay ov; readonly PanelUI ui; readonly MiniScene mini; readonly Bitmap banner; GCHandle pin; readonly float k; readonly Timer timer = new Timer(); readonly TextBox[] edits = new TextBox[3]; int beat; bool dirtySave; float saveIn;
+        readonly App app; readonly Overlay ov; readonly PanelUI ui; readonly MiniScene mini; readonly Bitmap banner; GCHandle pin; readonly float k, dpi; readonly int frame; readonly Timer timer = new Timer(); readonly TextBox[] edits = new TextBox[3]; int beat; bool dirtySave; float saveIn;
 
         public ControlForm(App app, Icon icon)
         {
             this.app = app; ov = app.Overlay; ui = new PanelUI(ov.Sim, this);
-            float dpi = 1; using (var g = CreateGraphics()) dpi = g.DpiX / 96f;
-            var work = Screen.FromPoint(Cursor.Position).WorkingArea; k = Math.Max(.7f, Math.Min(dpi, (work.Height - 48 * dpi) / PanelUI.H));      // 屏幕矮就整体缩小一点，保证放得下
-            Text = "除夕桌面"; Icon = icon; FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; AutoScaleMode = AutoScaleMode.None; ClientSize = new Size((int)(PanelUI.W * k), (int)(PanelUI.H * k)); StartPosition = FormStartPosition.CenterScreen;
+            using (var g = Graphics.FromHwnd(IntPtr.Zero)) dpi = g.DpiX / 96f;      // 别用 CreateGraphics：它会提前把窗口建出来，后面设的位置就不管用了
+            Text = "除夕桌面"; Icon = icon; FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; AutoScaleMode = AutoScaleMode.None; ClientSize = new Size(100, 100); frame = Height - ClientSize.Height;
+            var work = Screen.FromPoint(Cursor.Position).WorkingArea; k = PanelUI.Fit(work.Height, frame, dpi);
+            ClientSize = new Size((int)(PanelUI.W * k), (int)(PanelUI.H * k)); StartPosition = FormStartPosition.Manual; Location = PanelUI.Inside(work, Size, new Point(work.Left + (work.Width - Width) / 2, work.Top + (work.Height - Height) / 2));
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true); KeyPreview = true;
             mini = new MiniScene(ClientSize.Width, (int)(PanelUI.BannerH * k), k); pin = GCHandle.Alloc(mini.Out, GCHandleType.Pinned); banner = new Bitmap(mini.W, mini.H, mini.W * 4, PixelFormat.Format32bppPArgb, pin.AddrOfPinnedObject()); mini.Paint();
             for (int i = 0; i < 3; i++)
@@ -30,6 +31,12 @@ namespace CnyDesk
             }
             timer.Interval = 33; timer.Tick += delegate { Beat(); }; timer.Start(); SyncState();
         }
+
+        // 现在这块屏幕（去掉任务栏）放得下、大小也合适吗
+        public bool Fits() { var b = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds; return Math.Abs(PanelUI.Fit(Screen.FromRectangle(b).WorkingArea.Height, frame, dpi) - k) < .02f; }
+        // 整个窗口都要在屏幕里、不压在任务栏后面
+        public void KeepInside() { if (WindowState != FormWindowState.Normal) return; var q = PanelUI.Inside(Screen.FromRectangle(Bounds).WorkingArea, Size, Location); if (q != Location) Location = q; }
+        protected override void WndProc(ref Message m) { base.WndProc(ref m); if (m.Msg == 0x7E && Visible) BeginInvoke(new MethodInvoker(KeepInside)); }      // 换了分辨率
 
         void Beat()
         {

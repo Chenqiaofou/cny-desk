@@ -42,8 +42,8 @@ namespace CnyDesk
 
         // ================= 点着 =================
         public void LightToy(Toy t) { if (t.State != 1) return; t.State = 2; t.T = 0; t.Wait = 0; t.Rot = 0; var p = Toy.Tip(t.Kind, 0); Spark(t.X + p.X * ToyU, t.Y + p.Y * ToyU, 6 * S, 0); }
-        // 零点：地上剩下的也一起放掉
-        void LightAllGoods(float within) { foreach (var t in Toys) if (t.State == 1) t.Wait = RR(.3f, within); foreach (var t in Tubes) if (t.Stay && t.State == 1) t.Wait = RR(.3f, within); }
+        // 零点：地上剩下的也一起放掉（刚从车上蹦出来、还没落地的也算）
+        void LightAllGoods(float within) { foreach (var t in Toys) if (t.State <= 1) t.Wait = RR(.3f, within); foreach (var t in Tubes) if (t.Stay && t.State == 1) t.Wait = RR(.3f, within); }
         public Toy ToyAt(PointF p)
         {
             Toy best = null; float bd = 1e9f, u = ToyU;
@@ -127,23 +127,29 @@ namespace CnyDesk
             float side = a.X < t.X ? 1 : -1; var g = MainGround.Rect; if (t.X - side * 44 * a.U < g.Left + 24 * S) side = -1; a.HappyT = 2; var f = AddFx(6, a.X, a.HeadTopY - 4 * S, 9 * S, .7f); if (f != null) f.Color = 1; yield return .4f;
             foreach (float w in WalkTo(sc, a, t.X - side * 41 * a.U, 0)) { if (t.State != 1) yield break; yield return w; }
             if (!Here(sc, a) || t.State != 1) yield break;
-            a.Face(t.X); a.Do(Act.Pull); yield return .4f; if (!Here(sc, a)) yield break; a.Prop = Prop.Incense; a.PropT = 0; a.Do(Act.Light); a.LookAt(t.X, t.Y - 16 * S, 3); a.Sweat = 1; yield return .9f; if (!Here(sc, a)) yield break;
+            Func<bool> cold = delegate { return t.State == 1; };      // 被你先点着了：不用点了，直接捂耳朵跑
+            a.Face(t.X); a.Do(Act.Pull); foreach (float w in HoldFor(sc, a, .4f, cold)) yield return w; if (!Here(sc, a)) yield break;
+            if (cold()) { a.Prop = Prop.Incense; a.PropT = 0; a.Do(Act.Light); a.LookAt(t.X, t.Y - 16 * S, 3); a.Sweat = 1; foreach (float w in HoldFor(sc, a, .9f, cold)) yield return w; if (!Here(sc, a)) yield break; }
             LightToy(t); a.Prop = Prop.None; a.LookT = 0; a.HopV = 2.6f * a.U; a.HopY = .01f; a.Do(Act.Ears); float to = t.X - side * 135 * S; if (to < g.Left + 26 * S || to > g.Right - 26 * S) to = t.X + side * 135 * S; a.Go(to, 1);
             float n = 0; while (n < 9 && Toys.Contains(t) && t.State < 4) { n += Sec; if (!Here(sc, a)) yield break; if (a.Arrived) { a.Face(t.X); if (t.State == 3 && t.Kind != 4 && a.Act != Act.Clap && a.Act != Act.Cheer) { a.HappyT = 3; a.Do(Rnd.Next(2) == 0 ? Act.Clap : Act.Cheer, RR(1, 1.8f)); } } yield return 0; }
             if (Here(sc, a)) { a.HappyT = 2; a.Do(Act.Cheer, 1.2f); yield return 1.2f; }
+        }
+
+        // 换了分辨率、任务栏动了：跟着挪到新的地面上。还在天上的（刚蹦出来的、二踢脚）只平移，不按到地上
+        void MoveGoods(Rectangle g)
+        {
+            var a = goodsOn; goodsOn = g; if (a == g || a.Width <= 0) return; float k = g.Width / (float)a.Width; int dy = g.Top - a.Top;
+            foreach (var t in Toys) { t.X = g.Left + (t.X - a.Left) * k; t.Y = t.State == 0 || (t.State == 3 && t.Kind == 2) ? t.Y + dy : g.Top; }
+            foreach (var t in Tubes) if (t.Stay && t.State > 0 && t.State < 6) { t.X = g.Left + (t.X - a.Left) * k; t.Y = g.Top; }
+            if (TheCart != null) { TheCart.X = g.Left + (TheCart.X - a.Left) * k; TheCart.Y = g.Top; }
         }
 
         // ================= 每帧 =================
         void StepGoods(float dt)
         {
             float sec = dt / 60f, u = ToyU; if (MainGround == null) return; var g = MainGround.Rect;
-            if (goodsOn != g)      // 换了分辨率、任务栏动了：跟着挪到新的地面上
-            {
-                if (goodsOn.Width > 0) { float k = g.Width / (float)goodsOn.Width; foreach (var t in Toys) { t.X = g.Left + (t.X - goodsOn.Left) * k; if (t.State > 0) t.Y = g.Top; } foreach (var t in Tubes) if (t.Stay && t.State < 6 && t.State > 0) { t.X = g.Left + (t.X - goodsOn.Left) * k; t.Y = g.Top; } }
-                goodsOn = g;
-            }
             StepCart(dt, u);
-            var hot = Play && held == null ? ToyAt(Cursor) : null;
+            var hot = Play && held == null ? ToyAt(Cursor) : null; if (hot != null && (HitObject(Cursor) != hot || !WantsMouse(Cursor))) hot = null;      // 前面有人挡着、或者点下去是别的窗口：不亮
             foreach (var t in Tubes) if (t.Wait > 0 && t.State == 1) { t.Wait -= sec; if (t.Wait <= 0) LightTube(t); }
             for (int i = Toys.Count - 1; i >= 0; i--)
             {
@@ -155,7 +161,7 @@ namespace CnyDesk
                     if (t.Y >= g.Top)
                     {
                         t.Y = g.Top; t.Kick = 1; AddPuff(t.X, t.Y - 2 * S, 5 * S, .25f); if (!t.Bounced) { t.Bounced = true; t.VY *= -.3f; t.VX *= .2f; t.Rot = NormAngle(t.Rot) * .35f; t.VR = -t.Rot * .09f; continue; }
-                        t.State = 1; t.T = 0; t.VX = t.VY = 0; if (t.Kind == 5) { var tb = NewTube(t.X, t.Y, 1); tb.Stay = true; tb.Kind = t.Color; tb.Kick = .7f; Toys.RemoveAt(i); continue; }
+                        t.State = 1; t.T = 0; t.VX = t.VY = 0; if (t.Kind == 5) { var tb = NewTube(t.X, t.Y, 1); tb.Stay = true; tb.Kind = t.Color; tb.Kick = .7f; tb.Wait = t.Wait; Toys.RemoveAt(i); continue; }
                     }
                 }
                 else if (t.State == 1) { t.Rot *= 1 - Math.Min(1, .2f * dt); if (Math.Abs(t.Rot) < .003f) t.Rot = 0; if (t.Wait > 0) { t.Wait -= sec; if (t.Wait <= 0) LightToy(t); } }
@@ -174,7 +180,7 @@ namespace CnyDesk
             var c = TheCart; if (c == null) return; float sec = dt / 60f;
             if (c.Gone > 0) { c.Gone += sec * 3.4f; if (c.Gone >= 1) TheCart = null; return; }
             if (MainGround != null) c.Y = MainGround.Rect.Top; c.Tilt += (c.TiltWant - c.Tilt) * Math.Min(1, .2f * dt);
-            if (c.Who != null && c.Who.Act == Act.Push) { float x = c.Who.X + 57 * u; c.Wheel += (x - c.X) / (12 * u); if (x > c.X + .1f && R01() < .05f * dt) { AddPuff(x - 6 * u, c.Y - 2 * S, 4 * S, .2f); if (c.Hop <= 0) { c.HopV = RR(.7f, 1.3f) * u; c.Hop = .01f; } } c.X = x; }
+            if (c.Who != null && c.Who.Act == Act.Push) { float x = c.Who.X + 57 * u; c.Wheel += (x - c.X) / (12 * u); if (x > c.X + .1f && x > Main.Left && R01() < .05f * dt) { AddPuff(x - 6 * u, c.Y - 2 * S, 4 * S, .2f); if (c.Hop <= 0) { c.HopV = RR(.7f, 1.3f) * u; c.Hop = .01f; } } c.X = x; }
             if (c.Hop > 0) { c.HopV -= .3f * u * dt; c.Hop += c.HopV * dt; if (c.Hop <= 0) { c.Hop = 0; c.HopV = 0; } }
         }
         // 引线烧完那一下

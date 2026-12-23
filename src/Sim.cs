@@ -104,6 +104,7 @@ namespace CnyDesk
                 Grounds.Add(new Ledge(-(i + 1), new Rectangle(wa.Left, wa.Bottom, wa.Width, 0), true, 20f * S));
             }
             PrimaryGround = Math.Max(0, Math.Min(Grounds.Count - 1, primary));
+            if (MainGround != null) MoveGoods(MainGround.Rect);      // 要在收场之前挪：推车被打断会往新的地面上撒货
             EndScenes();
             foreach (var p in Pets) { p.On = null; p.State = 0; p.VX = 0; p.VY = 0; p.Umb = false; if (!OnSomeScreen(p.X, p.Bottom - p.H)) { p.X = Main.Left + Main.Width * RR(0.2f, 0.8f); p.Bottom = Main.Top + 60 * S; } float fl = FloorAt(p.X, p.Bottom - p.H); if (p.Bottom > fl) p.Bottom = fl; }
             // 关掉的屏幕上留下的东西：直接去掉（不然会卡在看不见的地方）
@@ -178,6 +179,7 @@ namespace CnyDesk
             var gone = new List<long>();
             foreach (var kv in WinLedges) if (!kv.Value.Seen) { ShakeOff(kv.Value, true); Detach(kv.Value); gone.Add(kv.Key); }
             foreach (var id in gone) WinLedges.Remove(id);
+            if (releasedUntil.Count > 40) { gone.Clear(); foreach (var kv in releasedUntil) if (kv.Value < T) gone.Add(kv.Key); foreach (var id in gone) releasedUntil.Remove(id); }      // 早就关掉的窗口，别一直记着
 
             // 被上层窗口挡住的那一段不显示、不堆
             foreach (var l in Active)
@@ -209,11 +211,13 @@ namespace CnyDesk
         {
             foreach (var p in Pets) if (p.On == l && p.State == 1) { p.X += dx; p.Bottom += dy; }
             foreach (var g in Packets) if (g.On == l && g.State == 1) { g.X += dx; g.Y += dy; }
+            foreach (var t in Tubes) if (t.On == l) { t.X += dx; t.Y += dy; }
         }
         void Detach(Ledge l)
         {
             foreach (var p in Pets) if (p.On == l) p.On = null;
             foreach (var g in Packets) if (g.On == l) g.On = null;
+            foreach (var t in Tubes) if (t.On == l) DropTube(t);
         }
 
         // ---- 关窗口/最小化：碎红马上掉下来，不等下一次扫描 ----
@@ -507,27 +511,33 @@ namespace CnyDesk
 
         public static readonly object TableTok = new object(), DumplingTok = new object(), PopperBoxTok = new object(), FuTok = new object();
 
+        // 从 list 里找鼠标下面最靠前的那个人
+        static Pet PetAt(List<Pet> list, PointF p, Func<Pet, bool> ok)
+        {
+            for (int i = list.Count - 1; i >= 0; i--)
+            {
+                var pt = list[i]; if (pt.Ghost || !ok(pt)) continue;
+                if (Math.Abs(p.X - pt.X) < pt.W * 0.55f && Math.Abs(p.Y - (pt.Bottom - pt.H * 0.5f)) < pt.H * 0.56f) return pt;
+            }
+            return null;
+        }
+        // 鼠标点的是谁。次序和 Draw.Render 里画的次序正好相反：看着在最前面的先认
         public object HitObject(PointF p)
         {
-            for (int pass = 0; pass < 2; pass++)
-            {
-                var list = pass == 0 ? Guests : Pets;
-                for (int i = list.Count - 1; i >= 0; i--)
-                {
-                    var pt = list[i]; if (pt.Ghost) continue;
-                    if (Math.Abs(p.X - pt.X) < pt.W * 0.55f && Math.Abs(p.Y - (pt.Bottom - pt.H * 0.5f)) < pt.H * 0.56f) return pt;
-                }
-            }
+            bool onMain = p.X >= Main.Left && p.X < Main.Right;      // 客人和推车只在主屏幕上出现
+            object who = PetAt(Pets, p, q => !q.Behind && q.Scene != null) ?? PetAt(Pets, p, q => !q.Behind && q.Scene == null) ?? (onMain ? PetAt(Guests, p, q => true) : null); if (who != null) return who;
             for (int i = Packets.Count - 1; i >= 0; i--)
             {
                 var g = Packets[i]; if (g.State >= 2) continue;
                 if (Math.Abs(p.X - g.X) < Math.Max(13 * S, g.W * 0.75f) && Math.Abs(p.Y - g.Y) < Math.Max(13 * S, g.H * 0.7f)) return g;
             }
-            var toy = ToyAt(p); if (toy != null) return toy; if (CartHit(p)) return CartTok;
-            foreach (var t in Tubes) if ((t.State == 1 || t.State == 5) && Math.Abs(p.X - t.X) < 15 * S && p.Y < t.Y + 2 * S && p.Y > t.Y - 42 * S) return t;
+            if (onMain && CartHit(p)) return CartTok; var toy = ToyAt(p); if (toy != null) return toy;
+            for (int i = Tubes.Count - 1; i >= 0; i--) { var t = Tubes[i]; if ((t.State == 1 || t.State == 5) && Math.Abs(p.X - t.X) < 15 * S && p.Y < t.Y + 2 * S && p.Y > t.Y - 42 * S) return t; }
+            var tb = TableHit(p); if (tb != null) return tb;
+            who = PetAt(Pets, p, q => q.Behind); if (who != null) return who;
             foreach (var c in Crackers) if (c.State == 0 && c.Vis && c.HitFuse(p, S)) return c;
             if (FuHit(p)) return FuTok;
-            return (object)RiddleAt(p) ?? TableHit(p);
+            return RiddleAt(p);
         }
 
         // 鼠标在这个位置时要不要“接住”点击（否则点击穿透到下面的窗口）

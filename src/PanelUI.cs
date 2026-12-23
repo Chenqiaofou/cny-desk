@@ -27,6 +27,9 @@ namespace CnyDesk
 #else
         public const int TitleDY = 0;
 #endif
+        // 屏幕矮就整体缩小，保证整个窗口（frame = 标题栏和边框）放得进工作区；Inside = 把窗口挪回工作区里，放不下时先保证看得到左上角
+        public static float Fit(int workH, int frame, float dpi) { return Math.Max(.5f, Math.Min(dpi, (workH - frame - 12 * dpi) / H)); }
+        public static Point Inside(Rectangle work, Size s, Point p) { return new Point(Math.Max(work.Left, Math.Min(work.Right - s.Width, p.X)), Math.Max(work.Top, Math.Min(work.Bottom - s.Height, p.Y))); }
         public readonly Sim S; public readonly IHost Host; public int Page; public float T; public bool Dark; public string Tip = ""; public float TipT;
         public class Hit { public RectangleF R; public Action Go; public string Id; }
         public readonly List<Hit> Hits = new List<Hit>(); public string Hot = "", Down = ""; public readonly Dictionary<string, float> Anim = new Dictionary<string, float>();
@@ -140,7 +143,7 @@ namespace CnyDesk
             {
                 Head("马上来一段", y + 6); y += 20; float tw = (W - 32 - 24) / 4f, th = 92; const string busy = "正忙着呢，等一下下";
                 Tile("t0", "放烟花", 16, y, tw, th, delegate { TubeArt(0, 0, 1.25f, 0, true, 0, 1); for (int i = 0; i < 9; i++) { double a = i * .7 + u.T * .4; float r = 13 + (i % 3) * 3.5f; Star((float)Math.Cos(a) * r, -48 + (float)Math.Sin(a) * r * .6f, 2.6f - i % 3 * .5f, .4f, 4, (float)a, Bh(new[] { 0xFFB02E, 0xFF5F5F, 0x5FA8FF }[i % 3])); } }, delegate { u.Run(delegate { s.StartShow(false); return true; }, "抬头看！", busy); });
-                Tile("t6", "推车送货", 16 + tw + 8, y, tw, th, delegate { CartIcon(u.T); }, delegate { u.Run(s.StartCart, "推车从左边来了", s.GoodsLeft() > 6 ? "地上还有好多，先放几个吧" : busy); });
+                Tile("t6", "推车送货", 16 + tw + 8, y, tw, th, delegate { CartIcon(u.T); }, delegate { u.Run(s.StartCart, "推车从左边来了", s.TheCart != null ? "小车已经在路上了" : s.GoodsLeft() > 6 ? "地上还有好多，先放几个吧" : busy); });
                 Tile("t1", "年兽来了", 16 + (tw + 8) * 2, y, tw, th, delegate { PetIcon(0, 3, Act.None, Prop.None, .62f); }, delegate { u.Run(s.StartNian, "看屏幕左下角……", s.Pets.Count == 0 ? "得有小人才行，先把小伙伴打开" : busy); });
                 Tile("t2", "请财神", 16 + (tw + 8) * 3, y, tw, th, delegate { g.TranslateTransform(6, -3); PetIcon(1, 4, Act.Bow, Prop.None, .58f); }, delegate { u.Run(s.StartCaishen, "财神从右边来了", "财神已经在路上了"); }); y += th + 8;
                 Tile("t3", "叫舞狮", 16, y, tw, th, delegate { PetIcon(2, 8, Act.None, Prop.None, .6f); }, delegate { u.Run(s.StartLion, "咚咚锵！", busy); });

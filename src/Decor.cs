@@ -42,6 +42,8 @@ namespace CnyDesk
         long candId; float candT;
 
         // 现在贴的是哪一副。横批里的“羊年大吉”每年自动换生肖
+        // 拆成一个一个的字。表情符号占两个 char，直接按 char 拆会变成两个方块
+        public static string[] Glyphs(string s) { var o = new List<string>(); var e = System.Globalization.StringInfo.GetTextElementEnumerator(s ?? ""); while (e.MoveNext()) o.Add(e.GetTextElement()); return o.ToArray(); }
         public string[] CurCouplet()
         {
             if (CoupletId != 3) return Preset(CoupletId);
@@ -124,12 +126,12 @@ namespace CnyDesk
                 var r = w.Rect; if (r.Width < 420 * S || r.Height < 330 * S) { if (z < 2) continue; return null; }       // 前面有个小提示框不算
                 if (!w.Holds) return null;
                 var scr = ScreenAt(r.Left + r.Width / 2, r.Top + r.Height / 2); float floor = FloorAt(r.Left + r.Width / 2, r.Top + r.Height / 2);
-                float bottom = Math.Min(r.Bottom, floor - 6 * S), avail = bottom - r.Top; var c = CurCouplet(); int len = Math.Max(1, Math.Max(c[0].Length, c[1].Length));
+                float bottom = Math.Min(r.Bottom, floor - 6 * S), avail = bottom - r.Top; var c = CurCouplet(); int len = Math.Max(1, Math.Max(Glyphs(c[0]).Length, Glyphs(c[1]).Length));
                 float room = Math.Min(r.Left - scr.Left, scr.Right - r.Right), cw = Math.Min(42 * S, room - 10 * S); if (cw < 27 * S || avail < 250 * S) return null;
                 float h = Math.Min(avail * .76f, (len * 1.13f + .85f) * cw); if (h < (len * 1.13f + .85f) * cw - 1) cw = Math.Max(24 * S, h / (len * 1.13f + .85f));
                 var g = new Gate(); g.Id = w.Id; g.Win = r; g.W = cw; g.Ht = h; g.LX = r.Left - 7 * S - cw; g.RX = r.Right + 7 * S; g.Y = r.Top + 12 * S;
                 for (int k = 0; k < z; k++) { var o = Wins[k].Rect; if (o.IntersectsWith(Rectangle.FromLTRB((int)g.LX, r.Top, (int)(g.RX + cw), r.Bottom))) return null; }
-                g.BanH = cw * 1.02f; g.BanW = Math.Max(1, c[2].Length) * cw * 1.05f + cw * .5f; g.BanX = r.Left + r.Width / 2f - g.BanW / 2; g.BanY = r.Top - 7 * S - g.BanH; g.Banner = c[2].Length > 0 && g.BanY > scr.Top + 34 * S && g.BanW < r.Width * .7f;
+                g.BanH = cw * 1.02f; g.BanW = Math.Max(1, Glyphs(c[2]).Length) * cw * 1.05f + cw * .5f; g.BanX = r.Left + r.Width / 2f - g.BanW / 2; g.BanY = r.Top - 7 * S - g.BanH; g.Banner = c[2].Length > 0 && g.BanY > scr.Top + 34 * S && g.BanW < r.Width * .7f;
                 g.FuS = (cw + 11 * S) / 1.414f; g.FuX = g.LX + cw / 2; g.FuY = g.Y + h + g.FuS * .78f; g.Fu = FuOn && g.FuY + g.FuS * .72f < floor - 4 * S && g.FuX - g.FuS * .72f > scr.Left;
                 return g;
             }

@@ -216,12 +216,13 @@ namespace CnyDesk
             // 3. 退后，掏出一根香，伸长胳膊去点：试一下、缩回来、再点
             a.Do(Act.None); a.Go(spot - side * 48 * a.U, 3); while (Here(sc, a) && !a.Arrived) yield return 0;
             if (!Here(sc, a)) yield break;
-            a.Do(Act.Pull); yield return .35f; if (!Here(sc, a)) yield break; a.Prop = Prop.Incense; a.PropT = 0; a.Do(Act.Hold); yield return .55f;
-            Watchers(sc, spot, false); a.LookAt(spot, a.Bottom - 30 * S, 6); a.Go(spot - side * 41 * a.U, 2); a.Do(Act.Light); a.Sweat = 1; yield return .85f;
-            if (!Here(sc, a)) yield break;
-            if (t.State == 1) { a.Again(Act.Poke, 0); a.HopV = 1.8f * a.U; a.HopY = .01f; yield return .45f; }
-            if (!Here(sc, a)) yield break;
-            a.Again(Act.Light, 0); a.Go(spot - side * 39 * a.U, 2); yield return .8f; if (!Here(sc, a)) yield break;
+            Func<bool> cold = delegate { return t.State == 1; };      // 你要是先把它点着了，他就不装模作样了，直接跑
+            if (cold()) { a.Do(Act.Pull); foreach (float w in HoldFor(sc, a, .35f, cold)) yield return w; if (!Here(sc, a)) yield break; }
+            if (cold()) { a.Prop = Prop.Incense; a.PropT = 0; a.Do(Act.Hold); foreach (float w in HoldFor(sc, a, .55f, cold)) yield return w; if (!Here(sc, a)) yield break; }
+            Watchers(sc, spot, false);
+            if (cold()) { a.LookAt(spot, a.Bottom - 30 * S, 6); a.Go(spot - side * 41 * a.U, 2); a.Do(Act.Light); a.Sweat = 1; foreach (float w in HoldFor(sc, a, .85f, cold)) yield return w; if (!Here(sc, a)) yield break; }
+            if (cold()) { a.Again(Act.Poke, 0); a.HopV = 1.8f * a.U; a.HopY = .01f; foreach (float w in HoldFor(sc, a, .45f, cold)) yield return w; if (!Here(sc, a)) yield break; }
+            if (cold()) { a.Again(Act.Light, 0); a.Go(spot - side * 39 * a.U, 2); foreach (float w in HoldFor(sc, a, .8f, cold)) yield return w; if (!Here(sc, a)) yield break; }
             if (t.State == 1) { t.State = 2; t.T = 0; }
             // 4. 着了！捂着耳朵往回跑，旁边的人也躲
             a.LookT = 0; a.Prop = Prop.None; a.HopV = 3f * a.U; a.HopY = .01f; a.Do(Act.Ears); yield return .12f; if (!Here(sc, a)) yield break;
@@ -544,7 +545,8 @@ namespace CnyDesk
         }
         IEnumerator<float> EatRun(Scene sc)
         {
-            var who = sc.Cast.ToArray(); float[] seat = { -34, 34, 0 }; Say(who[0], DayOff == 14 ? "吃汤圆咯！" : "开饭啦！", 1.5f);
+            var who = sc.Cast.ToArray(); if (who.Length == 0) yield break;      // 刚要开饭，人就被拎走了
+            float[] seat = { -34, 34, 0 }; Say(who[0], DayOff == 14 ? "吃汤圆咯！" : "开饭啦！", 1.5f);
             foreach (var p in who) { p.Prop = Prop.None; p.Do(Act.None); Descend(p); }
             float t = 0; Func<int, bool> seated = i => { var p = who[i]; return !Here(sc, p) || (OnMain(p) && p.State == 1 && p.Arrived && Math.Abs(p.X - TableX - seat[i] * S) < 5 * S); };
             while (t < 26 && !(seated(0) && (who.Length < 2 || seated(1)) && (who.Length < 3 || seated(2))))
@@ -579,7 +581,7 @@ namespace CnyDesk
                 t += Sec; for (int i = 0; i < row.Count; i++)
                 {
                     var p = row[i]; if (!Here(sc, p)) continue; float want = mid + (i - (row.Count - 1) / 2f) * gap;
-                    if (p.State == 1 && !OnMain(p) && !down[i]) { down[i] = true; float e = WinEdge(p); if (float.IsNaN(e)) continue; p.Go(e, 1); p.GoSpeed = 5; }      // 在窗口上：先跳下来
+                    if (p.State == 1 && p.On != null && !p.On.Ground && !down[i]) { down[i] = true; float e = WinEdge(p); if (float.IsNaN(e)) continue; p.Go(e, 1); p.GoSpeed = 5; }      // 在窗口上：先跳下来
                     else if (p.State == 1 && OnMain(p) && Math.Abs((p.Arrived ? p.X : p.Goal) - want) > 2) { p.Go(want, 1); p.GoSpeed = Clamp(Math.Abs(p.X - want) / (100 * S), 3.2f, 7f); }
                 }
                 yield return 0;

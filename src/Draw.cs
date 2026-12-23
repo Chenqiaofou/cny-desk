@@ -92,11 +92,12 @@ namespace CnyDesk
 
         // ================= 入口：画一个显示器 =================
         // t 记着上一帧画过哪些小格；dimmed 记着上一帧是不是整屏压暗过
-        public static void Render(Graphics gr, Canvas cv, Sim s, Tiles t, ref bool dimmed)
+        // 返回 false = 这块屏幕上一帧和这一帧都是空的，不用再交给系统显示一遍
+        public static bool Render(Graphics gr, Canvas cv, Sim s, Tiles t, ref bool dimmed)
         {
             g = gr; g.ResetTransform(); g.ResetClip();      // 上一帧要是半路出错，别把歪掉的坐标带过来
             sim = s; S = s.S; tiles = t; CK = cv.K; COX = cv.OX; COY = cv.OY; vx0 = cv.OX; vy0 = cv.OY; vx1 = cv.OX + cv.W / cv.K; vy1 = cv.OY + cv.H / cv.K; halos.Clear();
-            Px.Bind(cv); int dim = (int)(s.DimNow * 255); bool full = dim > 2;
+            bool had = dimmed || t.Any(); Px.Bind(cv); int dim = (int)(s.DimNow * 255); bool full = dim > 2;
             int bg = full ? (dim << 24) | (int)(dim * .05f) << 16 | (int)(dim * .03f) << 8 | (int)(dim * .13f) : 0; Px.Clear(t, bg, full || dimmed); dimmed = full;
             var st = g.Save(); g.ScaleTransform(cv.K, cv.K); g.TranslateTransform(-cv.OX, -cv.OY); g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.AntiAlias;
 
@@ -109,9 +110,11 @@ namespace CnyDesk
             if (s.ShowTable && s.MainGround != null) DrawTable();
             if (!float.IsNaN(s.FenceX) && s.FenceA > 0) DrawFence();
             foreach (var tb in s.Tubes) if (tb.State != 0 && Vis(tb.X, tb.Y - 20 * S, 60 * S)) DrawTube(tb);
-            DrawToys(); DrawCart();
+            // 客人和推车从主屏幕的边上进出：旁边还有一块屏幕时，别在那块上凭空冒出来
+            var mainScr = s.Main; float midX = (vx0 + vx1) / 2, midY = (vy0 + vy1) / 2; bool guests = s.Screens.Count < 2 || (midX >= mainScr.Left && midX < mainScr.Right && midY >= mainScr.Top && midY < mainScr.Bottom);
+            DrawToys(); if (guests) DrawCart();
             foreach (var k in s.Packets) if (Vis(k.X, k.Y, 40 * S)) DrawPacket(k);
-            foreach (var p in s.Guests) DrawPet(p, s);
+            if (guests) foreach (var p in s.Guests) DrawPet(p, s);
             foreach (var p in s.Pets) if (!p.Behind && p.State != 2 && p.Scene == null) DrawPet(p, s);
             foreach (var p in s.Pets) if (!p.Behind && p.State != 2 && p.Scene != null) DrawPet(p, s);      // 正在演戏的画在前面
             foreach (var p in s.Pets) if (p.State == 2) DrawPet(p, s);
@@ -129,7 +132,7 @@ namespace CnyDesk
             if (s.CountText != null && s.CountNum < 0) DrawCount();
             foreach (var b in s.Bubbles) DrawBubble(b);
             if (s.CountNum > 0) DrawBigNum(); if (s.BigTextT >= 0) DrawBigText();
-            g.Restore(st); g = null;
+            g.Restore(st); g = null; return had || full || t.Any();
         }
 
         static void Light(Sim s)
@@ -242,14 +245,14 @@ namespace CnyDesk
             for (int k = 0; k < 2; k++)
             {
                 string s = c[k]; float x = k == 0 ? d.LX : d.RX; if (s.Length == 0) continue; int kk = k;
-                var sp = Baked("couplet" + k, s + w.ToString("0.0") + "x" + h.ToString("0"), w, h, delegate { Paper(w, h, 7 + kk); float gap = (h - w * .5f) / s.Length, px = Math.Min(w * .84f, gap * .98f); for (int i = 0; i < s.Length; i++) Gold(s[i].ToString(), px, w / 2, w * .25f + gap * (i + .5f)); });
+                var sp = Baked("couplet" + k, s + w.ToString("0.0") + "x" + h.ToString("0"), w, h, delegate { Paper(w, h, 7 + kk); var ch = Sim.Glyphs(s); float gap = (h - w * .5f) / ch.Length, px = Math.Min(w * .84f, gap * .98f); for (int i = 0; i < ch.Length; i++) Gold(ch[i], px, w / 2, w * .25f + gap * (i + .5f)); });
                 float hh = h * op; DirtyBox(x - 3 * S, d.Y - 3 * S, x + w + 3 * S, d.Y + hh + 8 * S); g.Flush(FlushIntention.Sync); Px.Blit(sp, x, d.Y, fade, (int)(hh * CK), null);
                 if (op < .995f) { float y = d.Y + hh; Rounded(Bh(0xA81822), Out(0xA81822, 1.2f * S), x - 2 * S, y - 3 * S, w + 4 * S, 7 * S, 3 * S); Ell(Bh(0xF2C25A), x - 2 * S, y + .5f * S, 2.4f * S, 3 * S); Ell(Bh(0xF2C25A), x + w + 2 * S, y + .5f * S, 2.4f * S, 3 * S); }      // 还在往下展开：底下有个卷轴
             }
             if (d.Banner && op > .2f)
             {
                 string s = c[2]; float bw = d.BanW, bh = d.BanH, pop = fade * Math.Min(1, (op - .2f) * 3);
-                var sp = Baked("banner", s + bw.ToString("0.0"), bw, bh, delegate { Paper(bw, bh, 21); float gap = (bw - bh * .4f) / s.Length; for (int i = 0; i < s.Length; i++) Gold(s[i].ToString(), Math.Min(bh * .84f, gap), bh * .2f + gap * (i + .5f), bh / 2); });
+                var sp = Baked("banner", s + bw.ToString("0.0"), bw, bh, delegate { Paper(bw, bh, 21); var ch = Sim.Glyphs(s); float gap = (bw - bh * .4f) / ch.Length; for (int i = 0; i < ch.Length; i++) Gold(ch[i], Math.Min(bh * .84f, gap), bh * .2f + gap * (i + .5f), bh / 2); });
                 DirtyBox(d.BanX, d.BanY, d.BanX + bw, d.BanY + bh); g.Flush(FlushIntention.Sync); Px.Blit(sp, d.BanX, d.BanY, pop, sp.H, null);
             }
             if (d.Fu && op > .6f && fade > .5f)

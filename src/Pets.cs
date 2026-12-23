@@ -195,6 +195,9 @@ namespace CnyDesk
             while (Here(sc, p) && (!p.Arrived || p.State == 0) && t < 25) { if (p.State == 0 && p.Arrived) p.Go(x, gait); t += Sec; yield return 0; }
         }
 
+        // 站着做一会儿动作；ok 不成立了（比如要点的那个被别人先点着了）就马上往下走
+        IEnumerable<float> HoldFor(Scene sc, Pet p, float secs, Func<bool> ok) { float t = 0; while (t < secs && Here(sc, p) && ok()) { t += Sec; yield return 0; } }
+
         // 从窗口上走到边沿跳下去（撑伞），直到落到地上
         IEnumerable<float> ComeDown(Scene sc, Pet p)
         {
@@ -225,11 +228,11 @@ namespace CnyDesk
             p.State = 3; p.On = null; float t = 0, sway = R01() * 6, x0 = p.X, vy = 0;
             while (p.Scene == sc && p.State == 3 && t < 30)
             {
-                t += Sec; float top = L.Rect.Top - 34 * S; if (!Active.Contains(L)) break; bool up = p.Bottom > top; vy += ((up ? -1.5f * S : 0) - vy) * .04f; p.Bottom += vy; p.Tilt = (float)Math.Sin(t * 1.4f + sway) * .08f;
-                if (up) p.X = x0 + (float)Math.Sin(t * 1.1f + sway) * 5 * S; else { x0 = p.X; p.X += -side * 1.1f * S; p.Dir = side < 0 ? 1 : -1; if (side < 0 ? p.X > L.Rect.Left + 46 * S : p.X < L.Rect.Right - 46 * S) break; }
+                t += Sec; float f = Sec * 60, top = L.Rect.Top - 34 * S; if (!Active.Contains(L)) break; bool up = p.Bottom > top; vy += ((up ? -1.5f * S : 0) - vy) * Math.Min(1, .04f * f); p.Bottom += vy * f; p.Tilt = (float)Math.Sin(t * 1.4f + sway) * .08f;
+                if (up) p.X = x0 + (float)Math.Sin(t * 1.1f + sway) * 5 * S; else { x0 = p.X; p.X += -side * 1.1f * S * f; p.Dir = side < 0 ? 1 : -1; if (side < 0 ? p.X > L.Rect.Left + 46 * S : p.X < L.Rect.Right - 46 * S) break; }
                 yield return 0;
             }
-            if (p.State == 3) { p.State = 0; p.VY = 0; p.VX = 0; } if (p.Prop == Prop.Sky) { p.Prop = Prop.None; var f = new Fly(); f.Kind = 4; f.X = p.X; f.Y = p.Bottom - p.H * 1.5f; f.Life = 9; Flies.Add(f); p.LookAt(f.X, f.Y - 300 * S, 3); } p.Do(Act.Wave, 1.6f); yield return 1.4f;
+            if (p.State == 3) { p.State = 0; p.VY = 0; p.VX = 0; } if (p.Prop == Prop.Sky) { p.Prop = Prop.None; var sky = new Fly(); sky.Kind = 4; sky.X = p.X; sky.Y = p.Bottom - p.H * 1.5f; sky.Life = 9; Flies.Add(sky); p.LookAt(sky.X, sky.Y - 300 * S, 3); } p.Do(Act.Wave, 1.6f); yield return 1.4f;
         }
 
         // ================= 找人 =================
@@ -269,7 +272,7 @@ namespace CnyDesk
                     if (p.State == 2 || p.Ghost || (b.Owner == p && b.Age < 20) || p.State == 3) continue;
                     if (SegD2(px, py, b.X, b.Y, p.X, p.Bottom - p.H * 0.5f) > p.H * p.H * 0.16f) continue;
                     PopAt(b.X, b.Y, 1.2f); p.HopV = 3.4f * p.U; p.HopY = 0.01f; p.StillT = 0.6f; p.AlarmT = 0.5f; p.Face(b.X);
-                    if (p.State == 0) { p.VX += b.VX * 0.3f; p.Umb = false; p.SpinV = b.VX * 0.004f / S; continue; }
+                    if (p.State == 0) { p.VX += b.VX * 0.3f; p.Umb = false; p.SpinV = b.VX * 0.004f / S; return true; }
                     if (p.Kind == 3 && !p.Tame) nianScared = Math.Max(nianScared, 1);
                     else if (b.Owner == null && p.Scene == null && p.RevengeT < 0) { p.Angry = 1; p.RevengeT = 0.8f; }     // 你扔的：等着，它要扔回来
                     return true;
@@ -349,7 +352,7 @@ namespace CnyDesk
         {
             float sec = dt / 60f, u = p.U;
             p.ActT += sec; p.PropT += sec; p.ClickT += sec; p.LookT -= sec; p.HappyT -= sec; p.StillT -= sec; p.AlarmT -= sec; p.TalkT -= sec;
-            p.Angry = Math.Max(0, p.Angry - sec * 0.28f); p.Sweat = Math.Max(0, p.Sweat - sec * 0.5f); p.Sq *= 1 - 0.13f * dt; if (p.Sq < 0.01f) p.Sq = 0;
+            p.Angry = Math.Max(0, p.Angry - sec * 0.28f); p.Sweat = Math.Max(0, p.Sweat - sec * 0.5f); if (p.Soot > 0 && (p.Scene == null || p.Scene.Name != "放烟花")) p.Soot = Math.Max(0, p.Soot - sec * 0.7f); p.Sq *= 1 - 0.13f * dt; if (p.Sq < 0.01f) p.Sq = 0;
             if (p.ActLen > 0 && p.ActT >= p.ActLen) p.Do(Act.None);
             p.BlinkIn -= sec; if (p.BlinkIn <= 0) { p.Blink = 0.13f; p.BlinkIn = R01() < 0.15f ? 0.25f : RR(1.8f, 5f); } p.Blink -= sec;
             if (p.FluffT > 0)
@@ -387,7 +390,8 @@ namespace CnyDesk
             if (!p.Umb && p.VY > 1.2f * S && p.Air > 80 * S) { p.Umb = true; p.UmbT = 0; p.SpinV = 0; }
             if (p.Umb)
             {
-                p.UmbT += dt / 60f; float fall = 2.3f * S * Clamp(ScreenAt(p.X, p.Bottom).Height / (1080f * S), 1, 2); p.VY += (fall - p.VY) * 0.09f * dt;      // 屏幕很高时飘快一点 p.VX = p.VX * (1 - 0.05f * dt) + Wind * 0.02f * S * dt;
+                p.UmbT += dt / 60f; float fall = 2.3f * S * Clamp(ScreenAt(p.X, p.Bottom).Height / (1080f * S), 1, 2); p.VY += (fall - p.VY) * 0.09f * dt;      // 屏幕很高时飘快一点
+                p.VX = p.VX * (1 - 0.05f * dt) + Wind * 0.02f * S * dt;      // 横着飘会慢慢停下来，再被风带一点
                 p.Tilt += ((float)Math.Sin(T * 1.7f + p.Var * 2 + p.Kind) * 0.13f + p.VX * 0.02f / S - NormAngle(p.Tilt)) * 0.08f * dt;
                 if (!float.IsNaN(p.Goal) && Math.Abs(p.Goal - p.X) > 8 * S) { p.Dir = p.Goal > p.X ? 1 : -1; p.VX += p.Dir * 0.05f * S * dt; }
             }

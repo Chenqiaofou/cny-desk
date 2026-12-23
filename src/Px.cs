@@ -18,6 +18,7 @@ namespace CnyDesk
     {
         public const int Cell = 32; public byte[] M; public int CW, CH;
         public Tiles(int w, int h) { CW = (w + Cell - 1) / Cell; CH = (h + Cell - 1) / Cell; M = new byte[CW * CH]; }
+        public bool Any() { foreach (byte b in M) if (b != 0) return true; return false; }
         public void Mark(float x0, float y0, float x1, float y1)
         {
             if (x1 < 0 || y1 < 0) return;
