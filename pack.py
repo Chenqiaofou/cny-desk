@@ -4,7 +4,7 @@
 import os, shutil, struct, sys, zipfile, zlib
 root = os.path.dirname(os.path.abspath(__file__))
 pkg = os.path.join(root, "pkg")
-SRC = ["Px", "Sim", "Fire", "Pets", "Fest", "Decor", "Draw", "DrawPets", "Wall", "Sound", "PanelUI", "Panel", "Win"]
+SRC = ["Px", "Sim", "Fire", "Pets", "Fest", "Goods", "Decor", "Draw", "DrawPets", "Wall", "Sound", "PanelUI", "Panel", "Win"]
 
 # 两个 bat 里的编译列表、src 文件夹、这里的列表，三处必须一样
 have = sorted(f[:-3] for f in os.listdir(os.path.join(root, "src")) if f.endswith(".cs"))
