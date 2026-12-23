@@ -16,7 +16,7 @@ namespace CnyDesk
             W = w; H = h; bits = Marshal.AllocHGlobal(w * h * 4); Marshal.Copy(new int[w * h], 0, bits, w * h); Bmp = new Bitmap(w, h, w * 4, PixelFormat.Format32bppPArgb, bits); G = Graphics.FromImage(Bmp);
             Cv = new Canvas { Bits = bits, W = w, H = h, K = k, OX = ox, OY = oy }; T = new Tiles(w, h);
         }
-        public void Draw(Sim s) { CnyDesk.Draw.Render(G, Cv, s, T, ref Dimmed); }
+        public bool Draw(Sim s) { return CnyDesk.Draw.Render(G, Cv, s, T, ref Dimmed); }
         public int[] Pixels() { var a = new int[W * H]; Marshal.Copy(bits, a, 0, a.Length); return a; }
         public void Dispose() { G.Dispose(); Marshal.FreeHGlobal(bits); }
     }

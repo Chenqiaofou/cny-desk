@@ -127,6 +127,78 @@ namespace CnyDesk
             { var s = Quiet(536, norm, false); s.StartCart(); Run(s, 24, 1); s.SetDisplay(new Rectangle(0, 0, 1280, 832), new List<Rectangle> { new Rectangle(0, 0, 1280, 832) }, new List<Rectangle> { new Rectangle(0, 0, 1280, 800) }, 0, 1); Run(s, 1, 1); bool ok = s.GoodsLeft() >= 6; foreach (var q in s.Toys) ok &= q.X < 1280 && Math.Abs(q.Y - 800) < 1; foreach (var q in s.Tubes) ok &= q.X < 1280 && Math.Abs(q.Y - 800) < 1; Ok(ok, "换分辨率：地上的烟花跟着挪"); }
             { var s = Quiet(537, norm, false); s.StartCart(); Run(s, 24, 1); s.StartMidnight(); Run(s, 16, 1); Ok(s.GoodsLeft() == 0, "零点：地上的也一起放掉"); }
 
+            Console.WriteLine("== 12-23 查出来的毛病"); Func<Sim, float, Toy> putToy = delegate(Sim q, float x) { var y = new Toy(); y.State = 1; y.X = x; y.Y = q.MainGround.Rect.Top; q.Toys.Add(y); return y; };
+            Func<Sim, float, Pet> stand = delegate(Sim q, float x) { var y = q.Pets[0]; y.Stop(); y.X = x; y.State = 1; y.On = q.MainGround; y.Bottom = q.MainGround.Rect.Top; y.Think = 99; y.HopY = 0; y.Behind = false; return y; };
+            {
+                var s = Quiet(600, norm, false); var p = s.Pets[0]; p.State = 0; p.On = null; p.Umb = true; p.UmbT = 0; p.X = 300; p.Bottom = 200; p.VX = 12; p.VY = 1; p.Goal = float.NaN; Run(s, 1.5f, 1); float v60 = Math.Abs(p.VX), x60 = p.X;
+                Ok(v60 < 1.5f && x60 < 760, "撑着伞被甩出去：横着飘会慢下来（1.5 秒后速度 " + v60.ToString("0.0") + "，飘了 " + (x60 - 300).ToString("0") + "）");
+            }
+            { var s = Quiet(601, norm, false); s.Pets[0].Soot = 1; Run(s, 2.5f, 1); Ok(s.Pets[0].Soot == 0, "熏黑的脸演到一半被打断：过一会儿自己变干净"); }
+            {
+                var s = Quiet(602, norm, false); var p = s.Pets[0]; p.State = 0; p.On = null; p.X = 500; p.Bottom = 400; p.VY = 0; var b = new Popper(); b.X = 500; b.Y = p.Bottom - p.H / 2; b.VX = 1; s.Poppers.Add(b); s.SetWindows(wins1); s.Step(1);
+                Ok(!s.Poppers.Contains(b), "摔炮砸中空中的小人：只炸一次");
+            }
+            {
+                var s = Quiet(603, norm, false); foreach (var q in s.Pets) q.X = 1700; s.StartCaishen(); Run(s, 1, 1); var g = s.Guests[0]; var p = stand(s, 700); g.X = 700; g.Bottom = p.Bottom; bool a1 = s.HitObject(new PointF(700, p.Bottom - p.H / 2)) == p; p.X = 1700;
+                var c = new Cart(); c.X = 500; c.Y = s.MainGround.Rect.Top; s.TheCart = c; putToy(s, 500); bool a2 = s.HitObject(new PointF(500, c.Y - 12)) == Sim.CartTok; s.TheCart = null; bool a3 = s.HitObject(new PointF(500, c.Y - 12)) is Toy; s.Toys.Clear();
+                var t1 = s.NewTube(400, c.Y, 1); var t2 = s.NewTube(406, c.Y, 1); bool a4 = s.HitObject(new PointF(403, c.Y - 15)) == t2; p.X = s.TableX; p.Behind = true; bool a5 = s.HitObject(new PointF(s.TableX + 30, s.TableY - 20)) == Sim.TableTok; p.Behind = false;
+                Ok(a1 && a2 && a3 && a4 && a5, "叠在一起时点到的就是看着在最前面的那个（人 " + a1 + "、车 " + a2 + "、货 " + a3 + "、筒 " + a4 + "、桌子 " + a5 + "）");
+            }
+            {
+                var s = Quiet(604, norm, false); foreach (var q in s.Pets) stand(s, 1700); foreach (var q in s.Pets) q.X = 1700; var y = putToy(s, 600); var pt = new PointF(600, y.Y - 10); s.UpdateHeld(pt, 0); Run(s, .5f, 1); float h1 = y.Hover; var p = stand(s, 600); s.UpdateHeld(new PointF(600, y.Y - 10), 0); for (int i = 0; i < 30; i++) { p.X = 600; s.Step(1); } float h2 = y.Hover;
+                p.X = 1700; s.ActiveRect = new Rectangle(0, 0, 1920, 1080); for (int i = 0; i < 30; i++) { p.X = 1700; s.Step(1); } float h3 = y.Hover; Ok(h1 > .9f && h2 < .1f && h3 < .1f, "地上的烟花只有真能点到时才亮（" + h1.ToString("0.0") + " / 前面站了人 " + h2.ToString("0.0") + " / 正用着的窗口盖住 " + h3.ToString("0.0") + "）");
+            }
+            {
+                var s = Quiet(605, norm, false); var y = putToy(s, 800); y.Kind = 2; s.LightToy(y); Until(s, () => y.State == 3 && y.Y < s.MainGround.Rect.Top - 120, 5); float up = s.MainGround.Rect.Top - y.Y; var z = putToy(s, 900); z.State = 0; z.Y = s.MainGround.Rect.Top - 200; z.VY = 0;
+                var r2 = new Rectangle(0, 0, 1280, 832); s.SetDisplay(r2, new List<Rectangle> { r2 }, new List<Rectangle> { new Rectangle(0, 0, 1280, 800) }, 0, 1); float up2 = s.MainGround.Rect.Top - y.Y, z2 = s.MainGround.Rect.Top - z.Y; Run(s, 6, 1); Ok(Math.Abs(up - up2) < 1 && Math.Abs(z2 - 200) < 1 && !s.Toys.Contains(y) && z.State == 1, "换分辨率：天上的二踢脚和正往下掉的货不会被按到地上（离地 " + up.ToString("0") + " → " + up2.ToString("0") + "）");
+            }
+            { var s = Quiet(606, norm, false); s.StartCart(); Until(s, () => s.TheCart != null && s.TheCart.X > 600, 20); var r2 = new Rectangle(0, 0, 1280, 832); s.SetDisplay(r2, new List<Rectangle> { r2 }, new List<Rectangle> { new Rectangle(0, 0, 1280, 800) }, 0, 1); bool inside = s.TheCart == null || Math.Abs(s.TheCart.Y - 800) < 1; foreach (var q in s.Toys) inside &= q.Y <= 801; Run(s, 4, 1); foreach (var q in s.Toys) inside &= q.X > 0 && q.X < 1280 && q.State == 1 && q.Y == 800; Ok(inside && s.TheCart == null && s.Guests.Count == 0 && s.GoodsLeft() > 3, "推车推到一半换分辨率：车嘭掉，货落在新的地面上"); }
+            {
+                int fine = 0, n = 0; for (int k = 0; k < 6; k++) { var s = Quiet(610 + k, norm, false); s.StartCart(); Run(s, 24, 1); for (int i = 0; i < 60 * 40 && !s.StartPlayToy(); i++) s.Step(1); var sc = Sc(s, "点着玩"); if (sc == null) continue; var a = sc.Cast[0]; Until(s, () => a.Act == Act.Light, 20); if (a.Act != Act.Light) continue; n++; foreach (var q in s.Toys) if (q.State == 1 && Math.Abs(q.X - a.X) < 60) s.LightToy(q); foreach (var q in s.Tubes) if (q.State == 1 && Math.Abs(q.X - a.X) < 60) s.LightTube(q); Run(s, .1f, 1); if (a.Act != Act.Light && a.Prop != Prop.Incense) fine++; }
+                Ok(n > 3 && fine == n, "他蹲下要点的时候你先点着了：马上捂耳朵跑，不对着空气点 " + fine + "/" + n);
+                n = 0; fine = 0; for (int k = 0; k < 6; k++) { var s = Quiet(620 + k, norm, false); if (!s.StartFireworkScene(true)) continue; var sc = Sc(s, "放烟花"); var a = sc.Cast[0]; Until(s, () => a.Act == Act.Light, 40); if (a.Act != Act.Light || sc.Tubes.Count == 0) continue; n++; s.LightTube(sc.Tubes[0]); Run(s, .12f, 1); if (a.Act == Act.Ears) fine++; } Ok(n > 3 && fine == n, "他正要点烟花筒你先点着了：也是马上跑 " + fine + "/" + n);
+            }
+            { int fine = 0; for (int k = 0; k < 8; k++) { var s = Quiet(630 + k, norm, false); s.StartCart(); Until(s, () => s.Toys.Count > 2 && s.Toys.Exists(q => q.State == 0), 20); s.StartMidnight(); Run(s, 16, 1); if (s.GoodsLeft() == 0 && s.TheCart == null) fine++; } Ok(fine == 8, "零点正好推车推到一半：还在天上的货也跟着一起放掉 " + fine + "/8"); }
+            {
+                var s = Quiet(640, norm, true); var t = s.NewTube(900, 200, 6); Run(s, 2, 1); bool on = t.State == 1 && Math.Abs(t.Y - 330) < 12; float x0 = t.X, y0 = t.Y; wins1[0] = Win(1, 500, 390, 800, 520); Run(s, .1f, 1); bool follow = Math.Abs(t.X - x0 + 60) < 1 && Math.Abs(t.Y - y0 - 60) < 1; s.LightTube(t); Run(s, 1, 1); wins1.Clear(); Run(s, 1.5f, 1); bool fell = Math.Abs(t.Y - ground(s)) < 12; int b0 = s.BurstCount; Run(s, 6, 1);
+                Ok(on && follow && fell && s.BurstCount > b0, "落在窗口顶上的烟花筒：跟着窗口走，窗口关了掉到地上接着放（" + on + follow + fell + "）");
+            }
+            { bool ok = true; int hit = 0; for (int k = 0; k < 6; k++) { var s = Quiet(650 + k, norm, true); var p = s.Pets[0]; p.State = 0; p.On = null; p.X = 900; p.Bottom = 290; p.VX = p.VY = 0; s.StartMidnight(); try { for (int i = 0; i < 240; i++) { s.SetWindows(wins1); s.Step(1); if (p.State == 1 && p.On != null && !p.On.Ground) { hit++; s.ReleaseWindow(1); wins1.Clear(); s.Step(1); break; } } Run(s, 12, 1); } catch (Exception ex) { ok = false; Console.WriteLine("    " + ex.GetType().Name); } } Ok(ok && hit > 3, "零点，小人刚落到窗口上窗口就关了：不出错（" + hit + " 次）"); }
+            {
+                float[] took = new float[2]; for (int k = 0; k < 2; k++) for (int i = 0; i < 8 && took[k] == 0; i++) { var s = Quiet(660 + i, norm, true); var p = stand(s, 480); if (!s.StartLift(p)) continue; float dt = k == 0 ? 1 : 2; Until(s, () => p.State == 3, 20, dt); took[k] = Until(s, () => p.State != 3, 40, dt); }
+                Ok(took[0] > 1 && Math.Abs(took[0] - took[1]) < took[0] * .12f, "拎着孔明灯往上飘：60 帧 " + took[0].ToString("0.0") + " 秒，省电 30 帧 " + took[1].ToString("0.0") + " 秒，一样快");
+            }
+            {
+                var s = new Sim(670); var A = new Rectangle(-1280, 0, 1280, 1080); var B = new Rectangle(0, 0, 1920, 1080); s.NowFunc = delegate { return norm; }; s.AutoScenes = false; wins1 = new List<WinInfo>(); s.PetLevel = 0; s.Lanterns = false; s.CrackerOn = false; s.SetDisplay(Rectangle.Union(A, B), new List<Rectangle> { B, A }, new List<Rectangle> { new Rectangle(0, 0, 1920, 1032), new Rectangle(-1280, 0, 1280, 1032) }, 0, 1); s.ClearScraps(); Run(s, 2, 1);
+                int seen2 = 0, seen1 = 0; bool grab = false; using (var b2 = new Board(640, 540, .5f, -1280, 0)) using (var b1 = new Board(960, 540, .5f, 0, 0)) { s.StartCart(); for (int i = 0; i < 60 * 3; i++) { s.SetWindows(wins1); s.Step(1); b2.Draw(s); b1.Draw(s); seen2 = Math.Max(seen2, Leftover(b2)); seen1 = Math.Max(seen1, Leftover(b1)); foreach (var q in s.Guests) if (q.X < -20) grab |= s.HitObject(new PointF(q.X, q.Bottom - 20)) != null; } }
+                Ok(seen2 == 0 && seen1 > 200 && !grab, "两块屏幕：推车从主屏幕边上进来，不会先在旁边那块上冒出来（旁边画了 " + seen2 + " 个点）");
+            }
+            { var s = Quiet(680, norm, true); s.CoupletId = 3; s.MyCouplet[0] = "\U0001F9E8放个大炮仗\U0001F9E8"; s.MyCouplet[2] = "\U0001F411年"; Run(s, 3, 1); bool ok = Sim.Glyphs(s.MyCouplet[0]).Length == 7 && Sim.Glyphs(s.MyCouplet[2]).Length == 2; using (var b = new Board(960, 540, .5f, 0, 0)) b.Draw(s); Ok(ok, "春联里写表情符号：一个算一个字"); }
+
+            { int n = 0; bool ok = true; for (int k = 0; k < 6; k++) { var s = Quiet(690 + k, norm, false); s.Pets.RemoveRange(1, s.Pets.Count - 1); var p = stand(s, 700); if (!s.StartEat()) continue; var pt = new PointF(p.X, p.Bottom - p.H / 2); s.UpdateHeld(pt, 0); s.MouseDown(pt, 0); if (s.Held != p) continue; n++; try { s.Step(1); Run(s, 1, 1); } catch (Exception ex) { ok = false; Console.WriteLine("    " + ex.GetType().Name); } } Ok(ok && n > 3, "刚喊完“开饭啦”就把人拎走：不出错（" + n + " 次）"); }
+            {
+                var s = Quiet(700, norm, false); var h = new FakeHost { Shown = true }; var u = new PanelUI(s, h); float k = PanelUI.Fit(720, 39, 1); using (var bd = new Board((int)(PanelUI.W * k), (int)(PanelUI.H * k), 1, 0, 0))
+                {
+                    Action tap = delegate { Draw.PaintPanel(bd.G, u, k); var t6 = u.Hits.Find(z => z.Id == "t6"); float x = t6.R.X + t6.R.Width / 2, y = t6.R.Y + t6.R.Height / 2; u.Press(x, y); u.Release(x, y); };
+                    tap(); string t1 = u.Tip; Run(s, 1, 1); tap(); string t2 = u.Tip; u.Tip = ""; u.TipT = 0; Draw.PaintPanel(bd.G, u, k); var p0 = bd.Pixels(); u.Say(t2); u.TipT = 2; Draw.PaintPanel(bd.G, u, k); var p1 = bd.Pixels(); int low = 0, diff = 0; for (int i = 0; i < p0.Length; i++) if (p0[i] != p1[i] && i / bd.W > bd.H * .9f) { diff++; low = Math.Max(low, i / bd.W); }
+                    Ok(t1 == "推车从左边来了" && t2 == "小车已经在路上了" && diff > 1000 && low < bd.H - 4, "推车在路上时再点“推车送货”：提示“" + t2 + "”，在 768 高的屏幕上整条都看得见");
+                }
+            }
+            {
+                var s = Quiet(701, norm, false); s.Lanterns = s.WinLanterns = s.CoupletOn = s.FuOn = s.CrackerOn = s.ShowTable = s.Snow = s.Scraps = s.Countdown = false; s.PetLevel = 0; s.SyncPets(); s.ClearScraps(); s.Bits.Clear(); Run(s, 20, 1); using (var bd = new Board(960, 540, .5f, 0, 0)) { bd.Draw(s); bd.Draw(s); bool idle = !bd.Draw(s) && Leftover(bd) == 0; s.StartShow(false); bool on = false; for (int i = 0; i < 180; i++) { s.Step(1); on |= bd.Draw(s); } s.StopShow(); bool skipOk = true; for (int i = 0; i < 60 * 25; i++) { s.Step(1); bool m = bd.Draw(s); if (!m && Leftover(bd) != 0) skipOk = false; } bool off = !bd.Draw(s); Ok(idle && on && skipOk && off, "屏幕上什么都没有时不再重复交给系统显示；一有烟花马上又画，放完擦干净（" + idle + on + skipOk + off + "）"); }
+            }
+            {
+                int n = 0, inn = 0; float least = 9; string worst = ""; int[][] scr = { new[] { 1024, 768 }, new[] { 1366, 768 }, new[] { 1280, 720 }, new[] { 1280, 800 }, new[] { 800, 600 }, new[] { 1920, 1080 }, new[] { 2560, 1440 }, new[] { 3840, 2160 } };
+                foreach (var z in scr) foreach (float dpi in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f })
+                    for (int side = 0; side < 3; side++)
+                    {
+                        if (z[1] / dpi < 400) continue; int bar = (int)(48 * dpi), fr = (int)(31 * dpi) + 8; var work = side == 0 ? new Rectangle(0, 0, z[0], z[1] - bar) : (side == 1 ? new Rectangle(0, bar, z[0], z[1] - bar) : new Rectangle(-z[0], 0, z[0], z[1] - bar));
+                        float k = PanelUI.Fit(work.Height, fr, dpi); var size = new Size((int)(PanelUI.W * k) + 16, (int)(PanelUI.H * k) + fr); n++; bool all = true; foreach (var want in new[] { new Point(work.Left + 131, work.Top + 131), new Point(-5000, -5000), new Point(9000, 9000), new Point(work.Left + (work.Width - size.Width) / 2, work.Top + (work.Height - size.Height) / 2) }) all &= work.Contains(new Rectangle(PanelUI.Inside(work, size, want), size));
+                        if (all) inn++; else Console.WriteLine("    露出去了 " + z[0] + "×" + z[1] + " ×" + dpi); if (k / dpi < least) { least = k / dpi; worst = z[0] + "×" + z[1] + " 缩放 " + dpi * 100 + "%"; }
+                    }
+                Ok(inn == n, "控制窗口：各种屏幕和缩放下整个窗口都在任务栏上面 " + inn + "/" + n + "（最小的一种是 " + worst + "，缩到平时的 " + (least * 100).ToString("0") + "%）"); Ok(PanelUI.Fit(1032, 39, 1) == 1 && PanelUI.Fit(2064, 70, 2) == 2, "屏幕够高时不缩小");
+            }
+
             Console.WriteLine("== 年兽"); int came = 0, left = 0, pole = 0, scrap = 0; longest = 0;
             for (int i = 0; i < 12; i++) { var s = Quiet(200 + i, norm, i % 2 == 0); s.ClearScraps(); if (!s.StartNian()) continue; bool roar = false, pl = false; float mx = -9999, t = 0; while (Sc(s, "年兽来了") != null && t < 120) { var n = s.Guests.Find(q => q.Kind == 3); if (n != null) { mx = Math.Max(mx, n.X); roar |= n.Act == Act.Roar; } pl |= s.Crackers.Exists(c => c.Pole != null && c.State == 2); s.SetWindows(wins1); s.Step(1); t += 1 / 60f; } longest = Math.Max(longest, t); if (roar && mx > 600) came++; if (pl) pole++; Run(s, 6, 1); if (!s.Guests.Exists(q => q.Kind == 3) && t < 120) left++; if (s.ScrapSum(s.MainGround) > 200) scrap++; }
             Ok(came == 12 && left == 12, "来 " + came + "/12，被赶跑 " + left + "/12（最长 " + longest.ToString("0") + " 秒）"); Ok(pole >= 11, "竹竿挑鞭炮 " + pole + "/12"); Ok(scrap == 12, "放完鞭炮地上有碎红 " + scrap + "/12");
