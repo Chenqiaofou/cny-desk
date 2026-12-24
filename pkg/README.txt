@@ -4,8 +4,8 @@ Chinese New Year's Eve on your desktop
 
 INSTALL
 1. Unzip the whole download first: right-click it and choose Extract All.
-2. Double-click "一键安装 Install.bat" and wait about ten seconds.
-3. Lanterns go up, small friends walk in, and your wallpaper changes to New Year's Eve. The control window opens, and a CnyDesk icon appears on your desktop. From now on it starts with Windows.
+2. Double-click "一键安装 Install.bat" and wait ten seconds or so (up to half a minute on an older PC).
+3. Three fireworks go off, lanterns go up and small friends walk in. The control window opens, your wallpaper changes to New Year's Eve a few seconds later, and a CnyDesk icon appears on your desktop. From now on it starts with Windows.
    Your old wallpaper is backed up in your Pictures folder. Uninstalling puts it back.
 
 You may see:
@@ -20,7 +20,7 @@ WHAT HAPPENS BY ITSELF
 - The God of Wealth floats by and drops red packets and gold.
 - A lion dancer, a grandmother with a broom and a very curious aunt drop in.
 - On New Year's Eve a countdown appears in the corner. At midnight fireworks fill the screen and everyone bows to you.
-  Turned your computer on late? It still plays within the first hour. After that, click "Midnight" in the control window.
+  Turned your computer on late? It still plays within the first hour. After that, click "Midnight show" in the control window.
 
 WHAT YOU CAN DO
 - Click the firecrackers beside a window. Red paper piles up on top of windows; drag a window to shake it off.
@@ -34,10 +34,10 @@ There are a few secrets too.
 
 THE CONTROL WINDOW
 Double-click the CnyDesk icon on your desktop, or the little lantern in the tray at the bottom right.
-- Have fun: start anything right away, and choose how many friends, how big, how often, and how many fireworks lie on the ground. "Make a New Year card" at the bottom paints a picture with your own words on it, ready to send.
+- Have fun: start anything right away, and choose how many friends, how big, how lively, and how many fireworks lie on the ground. "Make a New Year card" at the bottom paints a picture with your own words on it, ready to send.
 - Decorate: lanterns, 福, firecrackers, dinner table, countdown, red paper, a little snow, wallpaper, and the couplets on your windows. You can write your own.
 - Settings: sound (off at first), above windows or only on the desktop, which displays, power saving, start with Windows, quit.
-Closing the window does not quit the app. To hide everything for a while, turn off "Show on my desktop".
+Closing the window does not quit the app. To hide everything for a while, turn off "Show on my desktop", or right-click any of the little friends and untick it there. You can quit from that menu too.
 
 UNINSTALL
 Double-click "卸载 Uninstall.bat". It removes the app, its icon and its startup entry, and puts your old wallpaper back. A wallpaper you picked yourself later stays as it is.

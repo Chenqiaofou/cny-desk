@@ -7,6 +7,8 @@ cd /d "%~dp0"
 rem 系统是中文就说中文，其他一律说英文（和程序里的规则一样）
 set "ZH="
 set "UIL=%CNY_LANG%"
+rem 先查注册表（一眨眼的事），查不到再请 PowerShell（要等一两秒）
+if not defined UIL for /f "tokens=3" %%l in ('reg query "HKCU\Control Panel\Desktop" /v PreferredUILanguages 2^>nul ^| find "REG_MULTI_SZ"') do set "UIL=%%l"
 if not defined UIL for /f "usebackq delims=" %%l in (`powershell -NoProfile -Command "(Get-UICulture).Name" 2^>nul`) do set "UIL=%%l"
 if not defined UIL reg query "HKLM\SYSTEM\CurrentControlSet\Control\Nls\Language" /v InstallLanguage 2>nul | findstr /i "0804 0404 0c04 1004 1404" >nul && set "UIL=zh"
 if /i "%UIL:~0,2%"=="zh" set "ZH=1"
