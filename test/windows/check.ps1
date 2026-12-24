@@ -85,7 +85,7 @@ if ($panel) {
   $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; Check '控制窗口整个在屏幕里' ($panel.Y -ge 0 -and $panel.Y + $panel.B -le $wa.Bottom + 8) "底边 $($panel.Y + $panel.B)，工作区到 $($wa.Bottom)"
   [W]::MoveWindow($panel.H, $wa.Right - $panel.W, 0, $panel.W, $panel.B, $true) | Out-Null; Start-Sleep 1
   [W]::SetForegroundWindow($panel.H) | Out-Null; $cl = [W]::Client($panel.H); $k = $cl[2] / 440.0; Say "     里面 $($cl -join ',')  放大 $k"
-  $names = '放烟花', '推车送货', '年兽来了', '请财神', '叫舞狮', '奶奶扫地', '重看零点', '开饭啦'
+  $names = '放烟花', '推车送货', '年兽来了', '请财神', '叫舞狮', '奶奶扫地', '零点烟花', '开饭啦'
   foreach ($i in 0, 7, 2, 3, 4, 5, 6, 1) {
     $x = $cl[0] + [int]((64 + 104 * ($i % 4)) * $k); $y = $cl[1] + [int]((320 + 100 * [math]::Floor($i / 4)) * $k)
     if (-not [W]::On($panel.H, $x, $y)) { Say "     $($names[$i]) 被别的窗口挡住了，先关掉再点"; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1; [W]::SetWindowPos($panel.H, [IntPtr](-1), 0, 0, 0, 0, 3) | Out-Null; Start-Sleep 1 }
