@@ -10,11 +10,11 @@ Lanterns hang from your windows, red couplets line their sides, and small friend
 
 ## Download
 
-Get the file for your computer from [Releases](https://github.com/chen256843-arch/cny-desk/releases/latest).
+Get the file for your computer from [Releases](https://github.com/Chenqiaofou/cny-desk/releases/latest).
 
 **Windows 10 and 11** · `CnyDesk-Windows.zip`
 
-**Unzip it first** (right-click → **Extract All**). Then double-click `一键安装 Install.bat` and wait about ten seconds. If Windows shows a blue "Windows protected your PC" box, choose **More info → Run anyway**.
+**Unzip it first** (right-click → **Extract All**). Then double-click `一键安装 Install.bat` and wait ten seconds or so (up to half a minute on an older PC). If Windows shows a blue "Windows protected your PC" box, choose **More info → Run anyway**.
 
 - There is no ready-made exe. The installer builds the app on your computer from the source in this repository, with the .NET Framework compiler that comes with Windows.
 - It starts with Windows and changes your wallpaper. The old wallpaper is backed up, and `卸载 Uninstall.bat` puts it back.
@@ -26,6 +26,8 @@ Open the disk image, drag the lantern icon into 应用程序 (Applications), the
 - Click its Dock icon, or the small lantern in the menu bar, to open the control window. You can hide the Dock icon.
 - The New Year wallpaper and starting at login are off until you turn them on there.
 - It asks for no permissions.
+
+Need some quiet? Right-click any of the little friends to hide everything or quit.
 
 The app is in English, or in Chinese on a Chinese system. The couplets stay Chinese either way. It does not go online and collects nothing. How everything works: [Windows](pkg/README.txt), [Mac](mac/README.txt).
 
@@ -91,7 +93,7 @@ The app paints the picture itself, so nothing on your screen is in it. Every cli
 
 The buttons are in the control window. This is the real one, on a Mac:
 
-<p align="center"><img src="docs/panel.png" width="320" alt="The control window. Eight big buttons: fireworks, the cart, the Nian, the God of Wealth, lion dance, sweeping up, replay midnight and dinner. Below them, how many friends, how big, how often, and how many fireworks on the ground. A button at the bottom makes a New Year card."></p>
+<p align="center"><img src="docs/panel.png" width="320" alt="The control window. Eight big buttons: fireworks, the cart, the Nian, the God of Wealth, lion dance, sweeping up, the midnight show and dinner. Below them, how many friends, how big, how lively, and how many fireworks on the ground. A button at the bottom makes a New Year card."></p>
 
 <p><img src="docs/decor.svg" width="100%" alt="The mouse brushes along a string of lanterns and they swing. A click turns the character for luck upside down, and the red couplets beside the window change three times."></p>
 
@@ -137,4 +139,4 @@ The scene itself is C# in `src/` and is shared by both versions. `mac/` holds th
 - The code is [MIT licensed](LICENSE). Third-party notes are in [NOTICE](NOTICE).
 - All the art, the wallpaper and the sounds are drawn or made by the program itself.
 - The see-through, click-through window on Windows follows [desktop-snow](https://github.com/kunmumu/desktop-snow) (MIT). The way things pile up on windows started from [SnowTale](https://github.com/zeyu-snowtale/SnowTale) (MIT).
-- Prefer Christmas? Try [XmasDesk](https://github.com/chen256843-arch/xmas-desk-windows). The two can run side by side on Windows.
+- Prefer Christmas? Try [XmasDesk](https://github.com/Chenqiaofou/xmas-desk-windows). The two can run side by side on Windows.
