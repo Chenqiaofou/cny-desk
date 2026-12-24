@@ -39,4 +39,4 @@ PRIVACY
 It never goes online, never records your keys, never captures your screen, and asks for no permissions.
 It only looks at where your windows are, so it can hang lanterns on them.
 
-Problems? Please open an issue at https://github.com/chen256843-arch/cny-desk/issues and attach ~/Library/Application Support/CnyDesk/error.log
+Problems? Please open an issue at https://github.com/Chenqiaofou/cny-desk/issues and attach ~/Library/Application Support/CnyDesk/error.log

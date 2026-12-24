@@ -38,4 +38,4 @@
 不联网，不记录键盘，不截屏，不看窗口里的内容，也不要任何权限。
 它只看窗口的位置和大小，用来挂灯笼、贴春联。
 
-出问题了：把 ~/Library/Application Support/CnyDesk/error.log 发到 https://github.com/chen256843-arch/cny-desk/issues
+出问题了：把 ~/Library/Application Support/CnyDesk/error.log 发到 https://github.com/Chenqiaofou/cny-desk/issues
