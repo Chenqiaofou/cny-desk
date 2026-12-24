@@ -30,7 +30,7 @@ namespace CnyDesk
             if (m == "cast") Cast();
             if (m == "wall") { var bm = new Bitmap(1920, 1080, PixelFormat.Format32bppPArgb); var g = Graphics.FromImage(bm); Draw.Night(g, 1920, 1080); bm.SavePng(Out + "/wall.png", unchecked((int)0xFF000000)); }
             if (m == "film") Film(a);
-            if (m == "panel") PanelShots();
+            if (m == "panel") PanelShots(); if (m == "first") return First(a); if (m == "screens") ScreenShots(); if (m == "screencheck") { FirstCheck(); ScreenCheck(); return bad == 0 ? 0 : 1; }
             if (m == "sound") SoundTest();
             if (m == "icon") IconShot();
             if (m == "soak") return Soak(a.Length > 1 ? int.Parse(a[1]) : 60, a.Length > 2 ? int.Parse(a[2]) : 1);

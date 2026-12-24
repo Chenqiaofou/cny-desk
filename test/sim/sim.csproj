@@ -12,6 +12,6 @@
   <ItemGroup>
     <Compile Include="../../src/Sim.cs;../../src/Fire.cs;../../src/Pets.cs;../../src/Fest.cs;../../src/Goods.cs;../../src/Decor.cs;../../src/Px.cs;../../src/Draw.cs;../../src/DrawPets.cs;../../src/Wall.cs;../../src/Sound.cs;../../src/PanelUI.cs;../../src/Pace.cs;../../src/Lang.cs;../../src/Card.cs" />
     <Compile Include="../../mac/Gdi.cs" />
-    <Compile Include="Test.cs;Film.cs;PanelTest.cs;Check.cs;EnTest.cs;CardTest.cs;PowerTest.cs" />
+    <Compile Include="Test.cs;Film.cs;PanelTest.cs;Check.cs;EnTest.cs;CardTest.cs;PowerTest.cs;First.cs;Screens.cs" />
   </ItemGroup>
 </Project>

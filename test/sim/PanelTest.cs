@@ -9,7 +9,7 @@ namespace CnyDesk
 {
     class FakeHost : IHost
     {
-        public bool Shown { get; set; } public bool DesktopOnly { get; set; } public bool AutoHide { get; set; } public bool LowPower { get; set; } public bool AutoBattery { get; set; } public bool Startup { get; set; } public int Volume { get; set; }
+        public bool Shown { get; set; } public bool DesktopOnly { get; set; } public bool AutoHide { get; set; } public bool LowPower { get; set; } public bool AutoBattery { get; set; } public bool Startup { get; set; } public int Volume { get; set; } public bool Wall; public bool WallOn { get { return Wall; } }
         public string[] Scr = { Lang.T("屏幕 1（主）", "Display 1 (main)"), Lang.T("屏幕 2", "Display 2") }; public string[] Screens { get { return Scr; } } public bool ScreenOn(int i) { return i == 0; } public void SetScreen(int i, bool on) { }
         public int Changes; public void Changed() { Changes++; } public string Log = ""; public void SetWallpaper() { Log += "换"; } public void RestoreWallpaper() { Log += "回"; } public void Help() { Log += "帮"; } public void Quit() { Log += "退"; } public void Card() { Log += "图"; }
     }
