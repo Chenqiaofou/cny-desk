@@ -45,7 +45,7 @@ Double-click "卸载 Uninstall.bat". It removes the app, its icon and its startu
 IF SOMETHING GOES WRONG
 The install window tells you which step failed. While running, errors go to %APPDATA%\CnyDesk\error.log
 If the lanterns keep disappearing and coming back, turn off "Hide during full-screen videos and games" in Settings.
-Please report problems at https://github.com/chen256843-arch/cny-desk/issues
+Please report problems at https://github.com/Chenqiaofou/cny-desk/issues
 
 The app speaks Chinese on a Chinese system and English everywhere else.
 It works alongside XmasDesk. The window code follows desktop-snow (MIT); the piles and the little friends were inspired by SnowTale (MIT).

@@ -68,7 +68,7 @@ if defined BAD_SC if defined ZH echo     × 桌面上的“除夕桌面”图标（双击右下角
 if defined BAD_SC if not defined ZH echo     x The desktop icon. Double-click the little lantern in the tray to open the control window.
 if defined ZH echo   常见原因是安全软件拦住了，点“允许”后再双击一次“一键安装 Install.bat”就行。
 if not defined ZH echo   Security software often blocks this. Allow it, then run Install.bat again.
-if defined ZH echo   还不行的话，把 %APPDATA%\CnyDesk\error.log 发到 https://github.com/chen256843-arch/cny-desk/issues
+if defined ZH echo   还不行的话，把 %APPDATA%\CnyDesk\error.log 发到 https://github.com/Chenqiaofou/cny-desk/issues
 if not defined ZH echo   Still stuck? Open an issue on GitHub with %APPDATA%\CnyDesk\error.log.
 echo.
 pause
@@ -97,8 +97,8 @@ if defined ZH echo   [出错] 程序生成好了，但是没能启动，多半是安全软件拦住了。
 if not defined ZH echo   [Error] The app was built but did not start. Security software is probably blocking it.
 if defined ZH echo   在安全软件里点“允许”，再双击一次“一键安装 Install.bat”。
 if not defined ZH echo   Allow it there, then run Install.bat again.
-if defined ZH echo   还不行的话，把下面这个文件发到 https://github.com/chen256843-arch/cny-desk/issues
-if not defined ZH echo   Still stuck? Send this file to https://github.com/chen256843-arch/cny-desk/issues
+if defined ZH echo   还不行的话，把下面这个文件发到 https://github.com/Chenqiaofou/cny-desk/issues
+if not defined ZH echo   Still stuck? Send this file to https://github.com/Chenqiaofou/cny-desk/issues
 if exist "%APPDATA%\CnyDesk\error.log" echo     %APPDATA%\CnyDesk\error.log
 if not exist "%APPDATA%\CnyDesk\error.log" echo     %DEST%\build.log
 echo.
@@ -134,8 +134,8 @@ if defined ZH echo   [出错] 程序没生成出来，多半是安全软件拦住了。
 if not defined ZH echo   [Error] The app could not be built. Security software is probably blocking it.
 if defined ZH echo   在安全软件里点“允许”，再双击一次“一键安装 Install.bat”。
 if not defined ZH echo   Allow it there, then run Install.bat again.
-if defined ZH echo   还不行的话，把这个窗口截图发到 https://github.com/chen256843-arch/cny-desk/issues
-if not defined ZH echo   Still stuck? Send a screenshot of this window to https://github.com/chen256843-arch/cny-desk/issues
+if defined ZH echo   还不行的话，把这个窗口截图发到 https://github.com/Chenqiaofou/cny-desk/issues
+if not defined ZH echo   Still stuck? Send a screenshot of this window to https://github.com/Chenqiaofou/cny-desk/issues
 echo.
 if defined ZH echo   下面几行是给修的人看的：
 if not defined ZH echo   For whoever fixes it:
