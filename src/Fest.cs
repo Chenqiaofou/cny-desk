@@ -65,7 +65,7 @@ namespace CnyDesk
         public float TableHop; public int Dumplings = 9; float dumplingBack;
         int nianScared;
 
-        float tFire = 14, tNian = 210, tCai = 95, tAunt = 420, tSheep = 200, tLion = 620, tSweep = 300, tEat = 45;
+        float tFire = 32, tNian = 210, tCai = 95, tAunt = 420, tSheep = 200, tLion = 620, tSweep = 300, tEat = 45;
         float BusyK { get { return Busy == 0 ? 2f : (Busy == 2 ? 0.55f : 1f); } }
 
         // ================= 年夜饭圆桌 =================
@@ -94,6 +94,17 @@ namespace CnyDesk
             if (DayOff == 14) { f.Text = Yuan[Rnd.Next(Yuan.Length)]; return; }
             f.Text = Rnd.Next(8) == 0 ? "$" : Fillings[Rnd.Next(Fillings.Length)];
         }
+        // 一打开先放三朵烟花：不用等小人慢慢准备，两秒钟就知道这是干什么的
+        bool showed; int hello; float tHello = .7f;
+        void StepHello(float sec)
+        {
+            if (hello >= 3 || (tHello -= sec) > 0 || MainGround == null) return; if (BigOn || Busy == 0) { hello = 3; return; }
+            float lo = Main.Left + Main.Width * .12f, hi = Main.Right - Main.Width * .12f, x = lo + (hi - lo) * (hello == 0 ? .28f : (hello == 1 ? .12f : .46f)); if (Blocked(x, 70 * S)) for (int i = 0; i < 20 && Blocked(x, 70 * S); i++) x = RR(lo, hi);
+            Launch(x, MainGround.Rect.Top, x + RR(-40, 40) * S, Main.Top + Main.Height * (hello == 1 ? .34f : .26f), hello == 0 ? FwPeony : (hello == 1 ? FwMum : FwSheep), (hello == 2 ? 150 : 128) * S, hello == 0 ? 0 : 1); hello++; tHello = .75f;
+        }
+        // 这个位置被正在用的窗口占着吗（压着地面、点不到）
+        bool Blocked(float x, float pad) { var a = ActiveRect; return MainGround != null && !a.IsEmpty && a.Bottom > MainGround.Rect.Top - 60 * S && a.Top < Main.Bottom && x > a.Left - pad && x < a.Right + pad; }
+
         void TapTable() { TableHop = 1; for (int i = 0; i < 3; i++) AddPuff(TableX + RR(-30, 30) * S, TableY - 58 * S, 7 * S, 0.3f); if (!BigOn && !SceneOn("吃年夜饭")) Book("吃年夜饭", StartEat); }
 
         void StepFlies(float sec)
@@ -644,13 +655,17 @@ namespace CnyDesk
 
             StepLine(sec); lineUp = false;
             if (!AutoScenes || num > 0 || (left < 60 && left > 0)) return;
+            StepHello(sec);
             // 平时：各种小剧情轮着来，大的一次只来一个
             tFire -= sec; tNian -= sec; tCai -= sec; tAunt -= sec; tLion -= sec; tSweep -= sec; tEat -= sec; tSheep -= sec; tPlay -= sec; float k = BusyK; int have = GoodsLeft(), want = WantGoods();
             if (want == 0 || have * 3 > want) tCart = Math.Max(tCart, 9 * k); else tCart -= sec;      // 地上快放完了，过一会儿推车再来
             if (BigOn || SceneOn("送年货") || line.Count > 0) return;
-            if (Full) { lineUp = tFire <= 0 || tNian <= 0 || tCai <= 0 || tAunt <= 0 || tLion <= 0 || tEat <= 0 || tCart <= 0; return; }      // 有正经的在等空位：小打小闹的先别开新的
+            if (Full) { lineUp = (tPlay <= 0 && !showed && have >= 2) || tFire <= 0 || tNian <= 0 || tCai <= 0 || tAunt <= 0 || tLion <= 0 || tEat <= 0 || tCart <= 0; return; }      // 有正经的在等空位：小打小闹的先别开新的
             if (tCart <= 0) { if (SceneOn("放烟花") || SceneOn("大姨") || SceneOn("扫地") || SceneOn("数羊") || SceneOn("点着玩")) tCart = 1.5f; else tCart = StartCart() ? RR(12, 26) * k : 5; return; }
-            if (tPlay <= 0) { tPlay = have >= 2 && !SceneOn("放烟花") && !SceneOn("点着玩") && StartPlayToy() ? RR(50, 110) * k : 8; if (Full) return; }
+            if (tPlay <= 0)
+            {
+                bool go = have >= 2 && !SceneOn("放烟花") && !SceneOn("点着玩") && StartPlayToy(); showed |= go; tPlay = go ? RR(50, 110) * k : (showed ? 8 : 1); if (Full) return;      // 头一回是做给人看的（地上的能点），没轮上就赶紧再试
+            }
             bool night = Clock.Hour >= 1 && Clock.Hour < 5;
             if (tFire <= 0) { tFire = StartFireworkScene(false) ? RR(120, 240) * k : 6; }
             else if (tNian <= 0 && !SceneOn("放烟花") && !SceneOn("大姨") && !SceneOn("数羊") && !SceneOn("扫地")) { tNian = !NianTame && StartNian() ? RR(900, 1500) * k : 60; }

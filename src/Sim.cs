@@ -90,13 +90,19 @@ namespace CnyDesk
         static float NormAngle(float a) { return (float)Math.Atan2(Math.Sin(a), Math.Cos(a)); }
 
         // ================= 显示器 / 窗口 =================
-        public void SetDisplay(Rectangle vs, List<Rectangle> screens, List<Rectangle> workAreas, int primary, float s)
+        // 任务栏在屏幕顶上时，“屏幕顶”从任务栏下面算起，灯笼不挂在它上面
+        public static Rectangle Usable(Rectangle b, Rectangle work) { return work.Top > b.Top && work.Top < b.Bottom ? Rectangle.FromLTRB(b.Left, work.Top, b.Right, b.Bottom) : b; }
+        readonly List<float> scrK = new List<float>();      // 每块屏幕的缩放是主屏幕的几倍：主屏 200%、副屏 100% 时，副屏上的灯笼只画一半大
+        float KOf(int i) { return i >= 0 && i < scrK.Count ? scrK[i] : 1; }
+        float KAt(Rectangle w) { int x = w.Left + w.Width / 2, y = w.Top + 4; for (int i = 0; i < Screens.Count; i++) if (Screens[i].Contains(x, y)) return KOf(i); return 1; }
+        // scales = 每块屏幕的缩放（1.5 = 150%），不给就当都一样
+        public void SetDisplay(Rectangle vs, List<Rectangle> screens, List<Rectangle> workAreas, int primary, float s, List<float> scales = null)
         {
             // 正拿着东西时显示器变了（改分辨率、插拔屏幕）：先轻轻放下，免得又“被拿着”又在往下掉
             if (held != null) { hist.Clear(); moved = true; MouseUp(0); }
             bool first = Grounds.Count == 0;
             VS = vs; S = Math.Max(0.5f, s);
-            Screens.Clear(); Screens.AddRange(screens);
+            Screens.Clear(); Screens.AddRange(screens); scrK.Clear(); for (int i = 0; i < screens.Count; i++) scrK.Add(scales == null || i >= scales.Count ? 1 : Clamp(scales[i] / S, .4f, 2.5f));
             Grounds.Clear();
             for (int i = 0; i < workAreas.Count; i++)
             {
@@ -508,6 +514,7 @@ namespace CnyDesk
         public bool Holding { get { return held != null; } }
         public object Held { get { return held; } }
         public Rectangle ActiveRect;             // 当前正在用的窗口：桌子之类挡在它上面时不抢鼠标
+        public readonly List<Rectangle> Bars = new List<Rectangle>();      // 任务栏：点在它上面的一律归它
 
         public static readonly object TableTok = new object(), DumplingTok = new object(), PopperBoxTok = new object(), FuTok = new object();
 
@@ -546,12 +553,31 @@ namespace CnyDesk
         {
             if (!Play) return false;
             if (held != null) return true;
+            foreach (var b in Bars) if (b.Contains((int)p.X, (int)p.Y)) return false;
             var o = HitObject(p);
             if (o == null) return false;
             // 桌子、地上的烟花挡在正在用的窗口上时不抢点击（比如最大化窗口的底边）
             bool fixedThing = o == TableTok || o == DumplingTok || o == PopperBoxTok || o is Toy || (o is Tube && ((Tube)o).Stay);
             return !(fixedThing && !ActiveRect.IsEmpty && ActiveRect.Contains((int)p.X, (int)p.Y));
         }
+
+        // ================= 怎么玩：该说的时候小人自己说一句，一辈子只说一次 =================
+        public int Told;      // 说过哪几句（存盘）：1 点地上的烟花 2 拎小人 4 点鞭炮。自己先玩过的就不说了
+        float tellGap = 9, near; object nearWho;
+        void Tell(int bit) { if ((Told & bit) == 0) { Told |= bit; SaveWanted = true; } tellGap = 7; }
+        // 鼠标在小人、鞭炮旁边停一下，才告诉他这个能玩
+        void StepTell(float sec)
+        {
+            tellGap -= sec; if ((Told & 6) == 6 || tellGap > 0 || !Play || MouseBusy || held != null || BigOn || BlockedAt(Cursor) || ((Told & 1) == 0 && SceneOn("送年货"))) { near = 0; return; }
+            object who = null; float best = 95 * S;
+            if ((Told & 2) == 0) foreach (var p in Pets) { if (p.State != 1 || p.Scene != null || p.Kind == 3 || p.Behind || p.FluffT > 0) continue; float d = (float)Math.Sqrt(D2(Cursor.X, Cursor.Y, p.X, p.Bottom - p.H * .5f)); if (d < best) { best = d; who = p; } }
+            if (who == null && (Told & 4) == 0) foreach (var c in Crackers) { if (c.State != 0 || !c.Vis || c.Pole != null) continue; var q = c.FuseTip(S); float d = (float)Math.Sqrt(D2(Cursor.X, Cursor.Y, q.X, q.Y)); if (d < best) { best = d; who = c; } }
+            if (who == null || who != nearWho) { nearWho = who; near = 0; return; } if ((near += sec) < .45f) return; near = 0;
+            var pet = who as Pet;
+            if (pet != null) { Tell(2); pet.Stop(); pet.Prop = Prop.None; pet.Think = 3.2f; pet.Face(Cursor.X); pet.LookAt(Cursor.X, Cursor.Y, 3); pet.HappyT = 3; pet.Do(Act.Cheer, 1.6f); Say(pet, Lang.T("把我拎起来试试～", "Try picking me up~"), 3); }
+            else { Tell(4); var q = ((Cracker)who).FuseTip(S); Note(q.X, q.Y + 34 * S, Lang.T("点一下就响", "Click to set it off"), 2, 3); }
+        }
+        bool BlockedAt(PointF p) { return !ActiveRect.IsEmpty && ActiveRect.Contains((int)p.X, (int)p.Y); }
 
         public void MouseDown(PointF p, long ms)
         {
@@ -572,10 +598,10 @@ namespace CnyDesk
                 return;
             }
             if (pk != null) { OpenPacket(pk, null); return; }
-            if (tube != null) { LightTube(tube); return; }
-            if (o is Toy) { LightToy((Toy)o); return; }
+            if (tube != null) { Tell(1); LightTube(tube); return; }
+            if (o is Toy) { Tell(1); LightToy((Toy)o); return; }
             if (o == CartTok) { if (TheCart != null) { TheCart.HopV = 3 * ToyU; TheCart.Hop = Math.Max(TheCart.Hop, .01f); } return; }      // 点车：颠一下
-            if (cr != null) { LightCracker(cr); return; }
+            if (cr != null) { Tell(4); LightCracker(cr); return; }
             if (o == FuTok) { TapFu(); return; }
             if (o is Lantern) { TapRiddle((Lantern)o); return; }
             if (o == DumplingTok) { TakeDumpling(); return; }
@@ -618,7 +644,7 @@ namespace CnyDesk
             if (held == null) return;
             hist.Add(new KeyValuePair<long, PointF>(ms, p));
             while (hist.Count > 2 && ms - hist[0].Key > 250) hist.RemoveAt(0);
-            if (!moved && D2(p.X, p.Y, downPos.X, downPos.Y) > 25f * S * S) moved = true;
+            if (!moved && D2(p.X, p.Y, downPos.X, downPos.Y) > 25f * S * S) { moved = true; if (held is Pet) Tell(2); }
             var b = held as Popper; var pet = held as Pet;
             if (b != null) { b.X = p.X; b.Y = Math.Min(p.Y, FloorAt(p.X, p.Y) - 4 * S); b.Rot += 0.08f; }
             else if (pet != null)
@@ -686,7 +712,7 @@ namespace CnyDesk
             StepPets(dt);
             StepPackets(dt);
             StepGoods(dt);
-            StepFest(dt);
+            StepFest(dt); if (AutoScenes) StepTell(sec);
             StepFx(dt);
             bool fwd = ((int)(T * 60) & 1) == 0;
             foreach (var l in Grounds) Settle(l, fwd, S);

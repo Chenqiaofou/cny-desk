@@ -72,8 +72,8 @@ namespace CnyDesk
             if (Lanterns)
                 for (int i = 0; i < Screens.Count; i++)
                 {
-                    var r = Screens[i]; bool mx = MaxOn(r); float k = mx ? 0.62f : 1f;
-                    Lay(-(i + 1), r.Left + (mx ? MaxL : 6) * S, r.Right - (mx ? MaxR : 8) * S, r.Top - 2 * S, k, Math.Max(3, (int)(r.Width / (S * (mx ? 210 : 172)))), true, 0);      // 最大化时让开窗口角上的三个按钮
+                    var r = Screens[i]; bool mx = MaxOn(r); float q = KOf(i), k = (mx ? 0.62f : 1f) * q, z = S * q; int l = r.Left, e = r.Right; if (i < Grounds.Count) { l = Math.Max(l, Grounds[i].Rect.Left); e = Math.Min(e, Grounds[i].Rect.Right); }      // 任务栏在左边、右边时让开它
+                    Lay(-(i + 1), l + (mx ? MaxL : 6) * z, e - (mx ? MaxR : 8) * z, r.Top - 2 * z, k, Math.Max(3, (int)((e - l) / (z * (mx ? 210 : 172)))), true, 0);      // 最大化时让开窗口角上的三个按钮
                 }
             // 大门：先看最前面的窗口合不合适
             Gate g = CoupletOn ? FindGate() : null;
@@ -88,9 +88,9 @@ namespace CnyDesk
                 int n = 0;
                 foreach (var l in Active)
                 {
-                    var w = Wins[l.Z]; if (w.Max || n >= 4 || w.Rect.Width < 260 * S) continue; n++;
+                    var w = Wins[l.Z]; float q = KAt(w.Rect), z = S * q; if (w.Max || n >= 4 || w.Rect.Width < 260 * z) continue; n++;
                     bool door = Door != null && Door.Id == w.Id;
-                    Lay(w.Id, w.Rect.Left + BtnL * S, w.Rect.Right - 4 * S, w.Rect.Top, door ? 0.74f : 0.52f, door ? 2 : Math.Max(3, Math.Min(9, (int)(w.Rect.Width / (S * 118)))), false, l.Z);
+                    Lay(w.Id, w.Rect.Left + BtnL * z, w.Rect.Right - 4 * z, w.Rect.Top, (door ? 0.74f : 0.52f) * q, door ? 2 : Math.Max(3, Math.Min(9, (int)(w.Rect.Width / (z * 118)))), false, l.Z);
                 }
             }
             Strings.RemoveAll(s => s.Z < 0);
@@ -157,7 +157,7 @@ namespace CnyDesk
             if (CrackerOn && Grounds.Count > 0)
             {
                 if (Door != null) { id = Door.Id; x = Door.RX + Door.W / 2; y = Door.Y + Door.Ht + 5 * S; len = Math.Min(128 * S, FloorAt(x, y) - 66 * S - y); }
-                else if (candT <= 0 && !MaxOn(Main)) { x = Main.Left + 38 * S; y = Main.Top + 12 * S; len = 150 * S; }
+                else if (candT <= 0 && !MaxOn(Main)) { x = Math.Max(Main.Left, MainGround.Rect.Left) + 38 * S; y = Main.Top + 12 * S; len = 150 * S; }
             }
             if (len < 58 * S) { if (c != null) { c.Vis = false; if (c.State != 2) { c.State = 3; c.T = Math.Max(c.T, 44); } } return; }
             if (c == null) { c = new Cracker(); c.Ang = .1f; Crackers.Add(c); }

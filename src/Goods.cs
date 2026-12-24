@@ -27,7 +27,7 @@ namespace CnyDesk
         public int Stock = 2;                      // 地上的烟花：0 不要 1 少 2 正常 3 多
         public readonly List<Toy> Toys = new List<Toy>();
         public Cart TheCart; public static readonly object CartTok = new object();
-        float tCart = 5, tPlay = 40; bool toldHow; Rectangle goodsOn;
+        float tCart = 4, tPlay = 15; Rectangle goodsOn; float wave = -1;
 
         float ToyU { get { return S * PetK; } }
         float GoodsLo { get { return MainGround.Rect.Left + 46 * S; } }
@@ -64,7 +64,7 @@ namespace CnyDesk
             float lo = GoodsLo, hi = GoodsHi; var taken = new List<float>(); var o = new List<float>(); foreach (var t in Toys) if (t.State <= 2) taken.Add(t.X); foreach (var t in Tubes) if (t.State != 0) taken.Add(t.X);
             for (int i = 0; i < n; i++)
             {
-                float best = RR(lo, hi), bd = -1; for (int k = 0; k < 12; k++) { float x = RR(lo, hi), d = Math.Min(x - lo, hi - x) + 40 * S; foreach (float q in taken) d = Math.Min(d, Math.Abs(q - x)); d = Math.Min(d, 110 * S) + RR(0, 30) * S; if (d > bd) { bd = d; best = x; } }
+                float best = RR(lo, hi), bd = -1; for (int k = 0; k < 16; k++) { float x = RR(lo, hi), d = Math.Min(x - lo, hi - x) + 40 * S; foreach (float q in taken) d = Math.Min(d, Math.Abs(q - x)); d = Math.Min(d, 110 * S) + RR(0, 30) * S; if (Blocked(x, 16 * S)) d *= .15f; if (d > bd) { bd = d; best = x; } }
                 taken.Add(best); o.Add(best);
             }
             o.Sort(); return o;
@@ -111,7 +111,7 @@ namespace CnyDesk
             yield return .5f; c.TiltWant = 0; yield return .35f; if (!Here(sc, w)) yield break;
             // 松手，嘭，车没了
             w.Do(Act.Proud); w.Go(w.X - 12 * u, 3); yield return .75f; CartPoof(c); w.Do(Act.Flinch); w.HopV = 3 * w.U; w.HopY = .01f; yield return .55f; if (!Here(sc, w)) yield break;
-            if (!toldHow) { toldHow = true; w.Do(Act.Wave); Say(w, Lang.T("点一下就能放哦～", "Click one to light it~"), 2.8f); yield return 2.2f; }
+            if ((Told & 1) == 0) { Tell(1); wave = GoodsLo - 60 * S; w.Do(Act.Wave); Say(w, Lang.T("点一下就能放哦～", "Click one to light it~"), 2.8f); yield return 2.2f; }
             else { int i = Rnd.Next(CartBye.Length); w.Do(i == 0 ? Act.Think : Act.Wave); if (i == 0) AddFx(6, w.X, w.HeadTopY - 4 * S, 9 * S, 1f); Say(w, CartBye[i], 1.9f); yield return 1.6f; }
             w.Do(Act.None); w.Go(Main.Left - 60 * u, 1); w.GoSpeed = 3.4f; while (!w.Arrived) yield return 0;
         }
@@ -119,7 +119,7 @@ namespace CnyDesk
         // ================= 小人自己去点一个 =================
         public bool StartPlayToy()
         {
-            var free = FreePets(true); Toy best = null; Pet who = null; float bd = 520 * S;
+            var free = FreePets(true); Toy best = null; Pet who = null; float bd = (showed ? 520 : 1300) * S;
             foreach (var t in Toys) if (t.State == 1 && t.Wait <= 0) { var p = Nearest(free, t.X, q => q.Kind == 1 || q.Kind == 2); if (p != null && Math.Abs(p.X - t.X) + RR(0, 200) * S < bd) { bd = Math.Abs(p.X - t.X); best = t; who = p; } }
             if (best == null) return false; var sc = Begin("点着玩", false, who); sc.It = PlayRun(sc, who, best); return true;
         }
@@ -149,7 +149,7 @@ namespace CnyDesk
         void StepGoods(float dt)
         {
             float sec = dt / 60f, u = ToyU; if (MainGround == null) return; var g = MainGround.Rect;
-            StepCart(dt, u);
+            StepCart(dt, u); if (wave >= 0) { float w0 = wave; wave += 26 * S * dt; foreach (var t in Toys) if (t.State == 1 && t.X >= w0 && t.X < wave) t.Kick = 1; foreach (var t in Tubes) if (t.Stay && t.State == 1 && t.X >= w0 && t.X < wave) t.Kick = 1; if (wave > g.Right) wave = -1; }      // 说“点一下就能放”的时候，地上的挨个跳一下，指的就是它们
             var hot = Play && held == null ? ToyAt(Cursor) : null; if (hot != null && (HitObject(Cursor) != hot || !WantsMouse(Cursor))) hot = null;      // 前面有人挡着、或者点下去是别的窗口：不亮
             foreach (var t in Tubes) if (t.Wait > 0 && t.State == 1) { t.Wait -= sec; if (t.Wait <= 0) LightTube(t); }
             for (int i = Toys.Count - 1; i >= 0; i--)

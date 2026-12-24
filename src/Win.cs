@@ -51,6 +51,8 @@ namespace CnyDesk
         [DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr h);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder sb, int max);
         [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+        [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
         [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int size);
         [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int size);
@@ -189,12 +191,12 @@ namespace CnyDesk
         readonly List<IntPtr> hooks = new List<IntPtr>();
         readonly List<IntPtr> enumResult = new List<IntPtr>();
         readonly List<WinInfo> wins = new List<WinInfo>();
-        long lastTick, lastWinScan, lastHiddenPoll; double lastFrameMs; int frame;
+        long lastTick, lastWinScan, lastHiddenPoll, lastLook; double lastFrameMs; int frame;
         // 流畅度自动调节：量每帧画图+上屏花多久（毫秒，平滑过的）
         readonly Pace pace = new Pace(false); bool wasLite, wasCap;
         bool paused, clickThrough = true, displayDirty;
         public bool LowPower, AutoBattery = true; bool onBattery;
-        public int Volume; public Action OnSave, OnCard;      // 音量：0 关（默认）1 小 2 中 3 大
+        public int Volume; public Action OnSave, OnCard, OnMenu; public bool MenuOpen;      // 音量：0 关（默认）1 小 2 中 3 大
         // 设置：哪些屏幕不显示 / 全屏时自动藏 / 只下在桌面上（被窗口挡住） / 启动时是否隐藏
         public readonly HashSet<string> OffScreens = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public bool AutoHideFull = true, DesktopOnly, StartPaused;
@@ -207,6 +209,7 @@ namespace CnyDesk
             invoker.CreateControl(); var ih = invoker.Handle;
             frames = new FrameClock(invoker, Tick);
             SystemEvents.DisplaySettingsChanged += (s, e) => displayDirty = true;
+            SystemEvents.UserPreferenceChanged += (s, e) => { if (e.Category == UserPreferenceCategory.Desktop) displayDirty = true; };      // 任务栏挪了地方、打开或关掉自动隐藏
             SystemEvents.SessionSwitch += (s, e) =>
             {
                 if (e.Reason == SessionSwitchReason.SessionLock) { Sim.DropHeld(); frames.Stop(); }
@@ -277,6 +280,18 @@ namespace CnyDesk
             }
         }
 
+        // 除了任务栏以外能用的地方。直接问系统：Screen.WorkingArea 记着旧的，任务栏刚挪完、刚自动隐藏时会晚一拍
+        static Rectangle WorkOf(Screen scr)
+        {
+            try
+            {
+                var b = scr.Bounds; var mi = new Native.MONITORINFO(); mi.cbSize = Marshal.SizeOf(typeof(Native.MONITORINFO));
+                if (Native.GetMonitorInfo(Native.MonitorFromPoint(new Native.POINT(b.Left + b.Width / 2, b.Top + b.Height / 2), 2), ref mi) && mi.rcMonitor.Left == b.Left && mi.rcMonitor.Top == b.Top) return Rectangle.FromLTRB(mi.rcWork.Left, mi.rcWork.Top, mi.rcWork.Right, mi.rcWork.Bottom);
+            }
+            catch { }
+            return scr.WorkingArea;
+        }
+
         static float MonitorScale(Rectangle b)
         {
             try
@@ -301,7 +316,7 @@ namespace CnyDesk
             foreach (var scr in all)
             {
                 bool on0 = anyOn ? !OffScreens.Contains(scr.DeviceName) : scr.Primary;
-                sig.Append(scr.DeviceName).Append(on0 ? "+" : "-").Append(scr.Primary ? "*" : "").Append(scr.Bounds).Append(scr.WorkingArea).Append(MonitorScale(scr.Bounds)).Append('|');
+                sig.Append(scr.DeviceName).Append(on0 ? "+" : "-").Append(scr.Primary ? "*" : "").Append(scr.Bounds).Append(WorkOf(scr)).Append(MonitorScale(scr.Bounds)).Append('|');
             }
             if (!force && surfaces.Count > 0 && sig.ToString() == surfacesSig) return false;
             surfacesSig = sig.ToString();
@@ -313,7 +328,7 @@ namespace CnyDesk
             foreach (var sf in surfaces) if (sf.HiddenFull) wasHidden[sf.Phys] = sf.FullHwnd;
             foreach (var sf in surfaces) sf.Destroy();
             surfaces.Clear(); own.Clear();
-            var screens = new List<Rectangle>(); var works = new List<Rectangle>();
+            var screens = new List<Rectangle>(); var works = new List<Rectangle>(); var scales = new List<float>();
             int primary = 0; float ps = 1f; bool gotPrimary = false;
             Rectangle vs = Rectangle.Empty;
             for (int i = 0; i < all.Length; i++)
@@ -323,7 +338,7 @@ namespace CnyDesk
                 if (!on) continue;
                 float sc = MonitorScale(scr.Bounds);
                 if (scr.Primary || !gotPrimary) { primary = screens.Count; ps = sc; gotPrimary = scr.Primary; }
-                screens.Add(scr.Bounds); works.Add(scr.WorkingArea);
+                var wa = WorkOf(scr); screens.Add(Sim.Usable(scr.Bounds, wa)); works.Add(wa); scales.Add(sc);
                 vs = vs.IsEmpty ? scr.Bounds : Rectangle.Union(vs, scr.Bounds);
                 var sf = new Surface(this, scr.Bounds, sc);
                 surfaces.Add(sf); own.Add(sf.Handle);
@@ -333,7 +348,7 @@ namespace CnyDesk
                 if (!paused && !sf.HiddenFull) Native.ShowWindow(sf.Handle, 4);
             }
             if (vs.IsEmpty) vs = SystemInformation.VirtualScreen;
-            Sim.SetDisplay(vs, screens, works, primary, ps);
+            Sim.SetDisplay(vs, screens, works, primary, ps, scales);
             FsLog("重建显示层：" + screens.Count + " 块屏幕 " + vs);
             return true;
         }
@@ -359,7 +374,7 @@ namespace CnyDesk
         {
             switch (m.Msg)
             {
-                case 0x007E: displayDirty = true; return false;                       // WM_DISPLAYCHANGE
+                case 0x007E: case 0x001A: displayDirty = true; return false;          // WM_DISPLAYCHANGE、WM_SETTINGCHANGE（任务栏变了也走这里）
                 case 0x0021: m.Result = (IntPtr)3; return true;                       // WM_MOUSEACTIVATE：不抢焦点
                 case 0x0020: Native.SetCursor(Cursors.Hand.Handle); m.Result = (IntPtr)1; return true;
                 case 0x0201:                                                          // WM_LBUTTONDOWN
@@ -370,6 +385,8 @@ namespace CnyDesk
                     Sim.MouseUp(clock.ElapsedMilliseconds); Native.ReleaseCapture();
                     m.Result = IntPtr.Zero; return true;
                 case 0x0215: Sim.MouseUp(clock.ElapsedMilliseconds); return false;    // WM_CAPTURECHANGED
+                case 0x0204: m.Result = IntPtr.Zero; return true;                     // WM_RBUTTONDOWN
+                case 0x0205: if (!Sim.Holding && OnMenu != null) OnMenu(); m.Result = IntPtr.Zero; return true;      // 右键点小人：和托盘小灯笼一样的菜单，想藏起来、想退出，手边就有
             }
             return false;
         }
@@ -423,6 +440,13 @@ namespace CnyDesk
                 }
             }
             Sim.ActiveRect = act;
+
+            // 任务栏在哪：自动隐藏的弹出来时，正好盖在小人和烟花站的地方，点它要点得到
+            Sim.Bars.Clear();
+            for (int i = 0; i < 2; i++)
+            {
+                IntPtr t = IntPtr.Zero; for (int n = 0; n < 8; n++) { t = Native.FindWindowEx(IntPtr.Zero, t, i == 0 ? "Shell_TrayWnd" : "Shell_SecondaryTrayWnd", null); if (t == IntPtr.Zero) break; Native.RECT r; if (Native.IsWindowVisible(t) && Native.GetWindowRect(t, out r)) Sim.Bars.Add(Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom)); }
+            }
         }
 
         // 全屏看视频/打游戏/放幻灯片时，把那块屏幕上的东西藏起来（别的屏幕照常）
@@ -513,7 +537,9 @@ namespace CnyDesk
 
             // 全部藏起来时每次都查（250 毫秒一次），退出全屏后马上回来
             // 显示器变了（插拔、改分辨率）先处理，哪怕现在全部屏幕都因为全屏藏着（不然新插的屏幕一直出不来）
-            if (displayDirty) { displayDirty = false; if (BuildSurfaces(false)) { PlaceLayer(); UpdateFullscreen(); } }
+            // 每 3 秒再自己核对一遍：任务栏的新位置系统有时晚一拍才报。没变就什么都不做
+            if (now - lastLook > 3000) displayDirty = true;
+            if (displayDirty) { displayDirty = false; lastLook = now; if (BuildSurfaces(false)) { PlaceLayer(); UpdateFullscreen(); } }
             if (frame % 30 == 0 || AllHidden) UpdateFullscreen();
             if (frame % 30 == 0)
             {
@@ -521,14 +547,14 @@ namespace CnyDesk
             }
             if (AllHidden) return;
             if (now - lastWinScan >= 80) { lastWinScan = now; RefreshWindows(); }   // 按时间扫窗口（帧率变高也不会多扫）
-            if (frame % (DesktopOnly ? 45 : 120) == 0) PlaceLayer();
+            if (frame % (DesktopOnly ? 45 : 120) == 0 && !MenuOpen) PlaceLayer();      // 菜单开着时别把自己提到最前，会盖住菜单
 
             var cur = CursorPos();
             // 左键按在别的程序上（拖窗口、选文字）时灯笼不跟着晃；左右键对调过的话看右键
             int vkL = Native.GetSystemMetrics(23) != 0 ? 0x02 : 0x01;   // SM_SWAPBUTTON
             Sim.MouseBusy = !Sim.Holding && (Native.GetAsyncKeyState(vkL) & 0x8000) != 0;
             Sim.UpdateHeld(cur, now);
-            SetClickThrough(!Sim.WantsMouse(cur));
+            SetClickThrough(MenuOpen || !Sim.WantsMouse(cur));
             Sim.Step(dt);
             if (Sim.Sounds.Count > 0) { if (Volume > 0) foreach (int id in Sim.Sounds) Speaker.Play(id); Sim.Sounds.Clear(); }
             if (Sim.SaveWanted) { Sim.SaveWanted = false; if (OnSave != null) OnSave(); }
@@ -717,6 +743,7 @@ namespace CnyDesk
                         case "petsize": if (isNum) s.PetSize = Math.Max(0, Math.Min(2, n)); break;
                         case "busy": if (isNum) s.Busy = Math.Max(0, Math.Min(2, n)); break;
                         case "goods": if (isNum) s.Stock = Math.Max(0, Math.Min(3, n)); break;
+                        case "told": if (isNum) s.Told = n & 7; break;
                         case "aunt": s.AuntOn = b; break;
                         case "nianfed": if (isNum) s.NianFed = Math.Max(0, n); break;
                         case "niantame": s.NianTame = b; break;
@@ -748,7 +775,7 @@ namespace CnyDesk
                 put("lanterns", s.Lanterns); put("winlanterns", s.WinLanterns); put("couplet", s.CoupletOn); sb.AppendLine("coupletid=" + s.CoupletId);
                 for (int i = 0; i < 3; i++) sb.AppendLine("my" + (i + 1) + "=" + (s.MyCouplet[i] ?? "").Replace("\r", "").Replace("\n", ""));
                 put("fu", s.FuOn); put("cracker", s.CrackerOn); put("table", s.ShowTable); put("countdown", s.Countdown); put("scraps", s.Scraps); put("snow", s.Snow);
-                sb.AppendLine("pets=" + s.PetLevel); sb.AppendLine("petsize=" + s.PetSize); sb.AppendLine("busy=" + s.Busy); sb.AppendLine("goods=" + s.Stock); put("aunt", s.AuntOn);
+                sb.AppendLine("pets=" + s.PetLevel); sb.AppendLine("petsize=" + s.PetSize); sb.AppendLine("busy=" + s.Busy); sb.AppendLine("goods=" + s.Stock); sb.AppendLine("told=" + s.Told); put("aunt", s.AuntOn);
                 sb.AppendLine("nianfed=" + s.NianFed); put("niantame", s.NianTame); sb.AppendLine("midnight=" + s.MidnightYear); sb.AppendLine("volume=" + o.Volume);
                 sb.AppendLine("low=" + (o.LowPower ? 1 : 0));
                 sb.AppendLine("battery=" + (o.AutoBattery ? 1 : 0));
@@ -841,6 +868,8 @@ namespace CnyDesk
             catch { }
             return false;
         }
+
+        public static bool OnNow() { try { return IsOurs(Current()); } catch { return false; } }
 
         // 每次换上我们的壁纸之前都看一眼现在的：是我们的就不动（保留上一次的备份）；不是，就把它记成“原来的”。
         // 这样换回去的总是用户最近自己选的那张
@@ -1023,11 +1052,13 @@ namespace CnyDesk
             menu.Items.Add(miShow);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(Lang.T("退出", "Quit"), null, (s, e) => AskExit());
-            menu.Opening += (s, e) => { miShow.Checked = !overlay.Paused; };
+            menu.Opening += (s, e) => { miShow.Checked = !overlay.Paused; overlay.MenuOpen = true; };
+            menu.Closed += (s, e) => { overlay.MenuOpen = false; };
 
             tray.Icon = icon;
             tray.Text = Lang.T("除夕桌面（双击打开控制窗口）", "CnyDesk (double-click to open)");
             tray.ContextMenuStrip = menu;
+            overlay.OnMenu = delegate { try { Native.SetForegroundWindow(menu.Handle); menu.Show(Control.MousePosition); } catch (Exception ex) { Program.Log(ex); } };
             tray.DoubleClick += (s, e) => ShowPanel();
             tray.Visible = true;
 
@@ -1142,8 +1173,9 @@ namespace CnyDesk
                 "• 财神：路过会撒红包和元宝，点开有吉祥话\n" +
                 "• 灯笼会晃，福字能转，桌上的饺子能吃\n" +
                 "• 想发给家里人：在“来热闹”最下面点“存一张贺年图”\n\n" +
-                "除夕那天屏幕角上有倒计时，零点全屏放烟花。错过了可以点“重看零点”。\n" +
+                "除夕那天屏幕角上有倒计时，零点全屏放烟花。错过了、等不及，都可以点“零点烟花”。\n" +
                 "看全屏视频、打游戏时会自动藏起来。声音默认是关的，在“其他”里打开。\n\n" +
+                "想清静一会儿：右键点小人，去掉“显示在桌面上”的勾就全部藏起来，也能在那里退出。\n" +
                 "关掉控制窗口不会退出，双击右下角托盘里的小灯笼可以再打开。",
                 PanelUI.HelpEn + "Closing the control window doesn’t quit the app. Double-click the little lantern in the tray to open it again."),
                 Lang.T("怎么玩", "How to play"), MessageBoxButtons.OK, MessageBoxIcon.None);
@@ -1200,6 +1232,19 @@ namespace CnyDesk
             catch (Exception ex) { Log(ex); }
         }
 
+        static int SinceStart() { try { using (var me = Process.GetCurrentProcess()) return (int)(DateTime.Now - me.StartTime).TotalMilliseconds; } catch { return -1; } }
+
+        // 等壁纸画好再写安装结果（最多 25 秒）。t_ 开头的两行是各花了多少毫秒，只给测试看
+        static void FinishInstall(Process painter, List<string> result)
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                bool ok = false;
+                try { if (painter != null) { ok = painter.WaitForExit(25000) && painter.ExitCode == 0; painter.Dispose(); } } catch (Exception ex) { Log(ex); }
+                result.Add("wallpaper=" + (ok ? "ok" : "fail")); result.Add("t_wallpaper=" + SinceStart()); WriteInstallResult(result);
+            });
+        }
+
         // 叫正在运行的那个退出，最多等 4 秒
         static void QuitRunning()
         {
@@ -1223,6 +1268,7 @@ namespace CnyDesk
 
             string a0 = args.Length > 0 ? args[0].ToLowerInvariant() : "";
             if (a0 == "--restore-wallpaper") { try { Wallpaper.Restore(); } catch (Exception ex) { Log(ex); } return 0; }
+            if (a0 == "--wallpaper") { try { return Wallpaper.ApplyOurs() ? 0 : 1; } catch (Exception ex) { Log(ex); return 1; } }
             if (a0 == "--quit") { QuitRunning(); return 0; }
             if (a0 == "--uninstall")
             {
@@ -1254,12 +1300,11 @@ namespace CnyDesk
                 AppDomain.CurrentDomain.UnhandledException += (s, e) => { var ex = e.ExceptionObject as Exception; if (ex != null) Log(ex); };
 
                 bool install = a0 == "--install";
-                var result = new List<string>();
+                var result = new List<string>(); Process painter = null;
                 if (install)
                 {
-                    bool wp = false;
-                    try { wp = Wallpaper.ApplyOurs(); } catch (Exception ex) { Log(ex); }
-                    result.Add("wallpaper=" + (wp ? "ok" : "fail"));
+                    // 壁纸要按屏幕大小现画，4K 屏得画好几秒。另开一个自己去画，这边先把灯笼和小人放出来，不让人干等
+                    try { painter = Process.Start(new ProcessStartInfo(Application.ExecutablePath, "--wallpaper") { UseShellExecute = false }); } catch (Exception ex) { Log(ex); }
                     result.Add("startup=" + (Startup.Set(true) ? "ok" : "fail"));
                     result.Add("shortcut=" + (Shortcut.Create() ? "ok" : "fail"));
                 }
@@ -1271,7 +1316,7 @@ namespace CnyDesk
                     if (install) { result.Add("app=fail"); WriteInstallResult(result); }
                     return 1;
                 }
-                if (install) { result.Add("app=ok"); WriteInstallResult(result); }
+                if (install) { result.Add("app=ok"); result.Add("t_window=" + SinceStart()); FinishInstall(painter, result); }
                 Application.Run(app);
             }
             return 0;

@@ -19,7 +19,7 @@ namespace CnyDesk
             using (var g = Graphics.FromHwnd(IntPtr.Zero)) dpi = g.DpiX / 96f;      // 别用 CreateGraphics：它会提前把窗口建出来，后面设的位置就不管用了
             Text = App.Name; Icon = icon; FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; AutoScaleMode = AutoScaleMode.None; ClientSize = new Size(100, 100); frame = Height - ClientSize.Height;
             var work = Screen.FromPoint(Cursor.Position).WorkingArea; k = PanelUI.Fit(work.Height, frame, dpi); ui.View = seeH = PanelUI.SeeH(work.Height, frame, dpi);
-            ClientSize = new Size((int)(PanelUI.W * k), (int)(seeH * k)); StartPosition = FormStartPosition.Manual; Location = PanelUI.Inside(work, Size, new Point(work.Left + (work.Width - Width) / 2, work.Top + (work.Height - Height) / 2));
+            ClientSize = new Size((int)(PanelUI.W * k), (int)(seeH * k)); StartPosition = FormStartPosition.Manual; Location = PanelUI.Start(work, Size, dpi);
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true); KeyPreview = true;
             mini = new MiniScene(ClientSize.Width, (int)(PanelUI.BannerH * k), k); pin = GCHandle.Alloc(mini.Out, GCHandleType.Pinned); banner = new Bitmap(mini.W, mini.H, mini.W * 4, PixelFormat.Format32bppPArgb, pin.AddrOfPinnedObject()); mini.Paint();
             for (int i = 0; i < 3; i++)
@@ -96,6 +96,7 @@ namespace CnyDesk
         bool IHost.LowPower { get { return ov.LowPower; } set { ov.LowPower = value; } }
         bool IHost.AutoBattery { get { return ov.AutoBattery; } set { ov.AutoBattery = value; } }
         bool IHost.Startup { get { return startup; } set { if (!CnyDesk.Startup.Set(value)) ui.Say(Lang.T("没改成，可能被安全软件拦住了", "That didn’t work. Is security software blocking it?")); startup = CnyDesk.Startup.IsOn(); } }
+        bool wallOn; int wallAt = -1; bool IHost.WallOn { get { int now = Environment.TickCount & int.MaxValue; if (wallAt < 0 || now < wallAt || now - wallAt > 3000) { wallAt = now; wallOn = Wallpaper.OnNow(); } return wallOn; } }
         int IHost.Volume { get { return ov.Volume; } set { ov.Volume = value; Speaker.SetVolume(value); if (value > 0) { Speaker.Play(4); } } }
         string[] IHost.Screens { get { var a = Screen.AllScreens; var o = new string[a.Length]; for (int i = 0; i < a.Length; i++) o[i] = a.Length > 3 ? (i + 1).ToString() : Lang.T("屏幕 ", "Display ") + (i + 1) + (a[i].Primary ? Lang.T("（主）", " (main)") : ""); return o; } }
         static bool AnyOn(Overlay ov) { foreach (var s in Screen.AllScreens) if (!ov.OffScreens.Contains(s.DeviceName)) return true; return false; }
@@ -106,8 +107,8 @@ namespace CnyDesk
             var want = new bool[a.Length]; for (int j = 0; j < a.Length; j++) want[j] = j == i ? on : me.ScreenOn(j); for (int j = 0; j < a.Length; j++) if (want[j]) ov.OffScreens.Remove(a[j].DeviceName); else ov.OffScreens.Add(a[j].DeviceName); ov.ApplyScreens();
         }
         void IHost.Changed() { app.Save(); }
-        void IHost.SetWallpaper() { Cursor = Cursors.WaitCursor; try { ui.Say(App.SafeRun(Wallpaper.ApplyOurs) ? Lang.T("换好了", "Done") : Lang.T("没换成，可能被安全软件拦住了", "That didn’t work. Is security software blocking it?")); } finally { Cursor = Cursors.Default; } }
-        void IHost.RestoreWallpaper() { string why = ""; bool ok = false; try { ok = Wallpaper.Restore(out why); } catch (Exception ex) { Program.Log(ex); why = Lang.T("出错了，已经记下来", "Something went wrong. Details are in error.log."); } if (ok) ui.Say(why != "" ? why : Lang.T("换回来了", "Your wallpaper is back")); else MessageBox.Show(this, why, App.Name, MessageBoxButtons.OK, MessageBoxIcon.Information); }
+        void IHost.SetWallpaper() { wallAt = -1; Cursor = Cursors.WaitCursor; try { ui.Say(App.SafeRun(Wallpaper.ApplyOurs) ? Lang.T("换好了", "Done") : Lang.T("没换成，可能被安全软件拦住了", "That didn’t work. Is security software blocking it?")); } finally { Cursor = Cursors.Default; } }
+        void IHost.RestoreWallpaper() { wallAt = -1; string why = ""; bool ok = false; try { ok = Wallpaper.Restore(out why); } catch (Exception ex) { Program.Log(ex); why = Lang.T("出错了，已经记下来", "Something went wrong. Details are in error.log."); } if (ok) ui.Say(why != "" ? why : Lang.T("换回来了", "Your wallpaper is back")); else MessageBox.Show(this, why, App.Name, MessageBoxButtons.OK, MessageBoxIcon.Information); }
         void IHost.Help() { App.ShowHelp(); }
         void IHost.Quit() { app.AskExit(); }
         void IHost.Card() { Cursor = Cursors.WaitCursor; try { app.OpenCard(); } finally { Cursor = Cursors.Default; } }

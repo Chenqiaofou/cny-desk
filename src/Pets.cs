@@ -562,7 +562,7 @@ namespace CnyDesk
             Pet friend = null;
             if (room) foreach (var q in Pets) if (q != p && q.Scene == null && q.State == 1 && q.On == p.On && q.Prop == Prop.None && Math.Abs(q.X - p.X) < 420 * S && q.Kind != 3) { friend = q; break; }
             if (p.Kind != 3 && !L.Ground && roll > 0.93f) { p.Prop = Prop.None; p.Do(Act.None); p.Go(p.X - L.Rect.Left < L.Rect.Right - p.X ? L.Rect.Left - 26 * S : L.Rect.Right + 26 * S, 0); return; }      // 跳下去，撑伞
-            if (p.Kind != 3 && L == MainGround && roll > 0.93f && room && !BigOn && StartLift(p)) return;
+            if (p.Kind != 3 && L == MainGround && roll > 0.93f && room && !BigOn && (showed || T > 60) && StartLift(p)) return;
             if (roll < 0.34f) { p.Prop = p.Prop == Prop.Lantern ? Prop.None : p.Prop; p.Do(Act.None); p.Go(Clamp(p.X + Sgn() * RR(60, 330) * S, lo, hi), 0); }
             else if (roll < 0.44f && p.Kind != 3) { p.Prop = Prop.Sparkler; p.PropT = 0; p.Do(Act.Sparkler, 5.2f); p.Think = 5.6f; }
             else if (roll < 0.55f && p.Kind != 3) { p.Prop = Prop.Lantern; p.PropT = 0; p.Do(Act.Lantern); p.Go(Clamp(p.X + Sgn() * RR(150, 460) * S, lo, hi), 0); p.Think = 0.5f; }
