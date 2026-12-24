@@ -1,0 +1,76 @@
+Microsoft Windows Server 2022 Datacenter 10.0.20348 AMD64  屏幕 {X=0,Y=0,Width=1024,Height=768}
+字体：Microsoft YaHei, Microsoft YaHei Light, Microsoft YaHei UI, Microsoft YaHei UI Light, NSimSun, Segoe UI Emoji, SimSun, SimSun-ExtB, SimSun-ExtG
+解压出来：files, README.txt, 一键安装 Install.bat, 使用说明.txt, 卸载 Uninstall.bat
+原来的壁纸：C:\Windows\web\wallpaper\Windows\img0.jpg
+== 安装
+  安装完 用了约 9 秒
+  OK   自带的编译器编译通过 
+     startup=ok
+     shortcut=ok
+     app=ok
+     t_window=678
+     wallpaper=ok
+     t_wallpaper=1023
+  OK   安装结果 app 
+  OK   安装结果 wallpaper 
+  OK   安装结果 startup 
+  OK   安装结果 shortcut 
+  OK   程序在跑 
+  OK   开机自启写进去了 "C:\Users\runneradmin\AppData\Local\CnyDesk\CnyDesk.exe" --tray
+  OK   桌面图标在，只有一个 CnyDesk.lnk
+  OK   壁纸换了 C:\Users\runneradmin\AppData\Local\CnyDesk\chuxi.jpg
+     窗口 [CnyDesk] 可见=True 0,0 1024x768 样式=80800A8
+     窗口 [CnyDesk] 可见=True 388,6 436x716 样式=50100
+     窗口 [] 可见=False 0,0 136x39 样式=100
+     窗口 [GDI+ Window (CnyDesk.exe)] 可见=False 0,0 1x1 样式=0
+     窗口 [.NET-BroadcastEventWindow.4.0.0.0.34f5582.0] 可见=False 0,0 0x0 样式=0
+     窗口 [MSCTFIME UI] 可见=False 0,0 0x0 样式=0
+     窗口 [Default IME] 可见=False 0,0 0x0 样式=0
+     窗口 [Default IME] 可见=False 0,0 0x0 样式=0
+== 控制窗口
+  OK   控制窗口开着 
+  OK   控制窗口整个在屏幕里 底边 722，工作区到 728
+     里面 591,26,430,687  放大 0.977272727272727
+  OK   点得到放烟花 
+  OK   点得到开饭啦 
+  OK   点得到年兽来了 
+  OK   点得到请财神 
+  OK   点得到叫舞狮 
+  OK   点得到奶奶扫地 
+  OK   点得到零点烟花 
+  OK   点得到推车送货 
+== 另外两页
+== 贺年图
+  OK   「存一张贺年图」点得到 
+  OK   贺年图窗口开了 309,57 406x613
+  OK   贺年图窗口整个在屏幕里 底边 670，工作区到 728
+  OK   贺年图存进了“图片”文件夹 Happy New Year 2027.png
+  OK   图是 1080x1440 1080x1440
+  OK   关掉贺年图后程序还在 
+  OK   贺年图开关 10 次，内存没多占 96 MB → 96 MB
+== 改设置、桌面图标
+  OK   「地上的烟花」那行点得到 
+  OK   设置存下来了 goods=3
+  OK   关掉控制窗口后程序还在 
+  OK   双击桌面图标能打开控制窗口 
+== 开一个记事本，看灯笼和春联
+== 地上的烟花，逐个点
+== 全屏时藏起来
+  OK   全屏画面上没有小人 露出来 0 个点
+== 占用（跑 60 秒）
+     CPU 18.6%（一个核算 100%，这台有 4 个核） 内存 82 MB  句柄 670
+== 再装一遍（覆盖安装），这次当成中文系统
+  再装一遍 用了约 2 秒
+  OK   覆盖安装成功 
+  OK   只有一个在跑 1 个
+  OK   重装后设置还在 goods=3
+  OK   换成中文图标，旧的不留 除夕桌面.lnk
+== 卸载
+  卸载完 用了约 2 秒
+  OK   程序停了 
+  OK   自启取消了 
+  OK   桌面图标删了 
+  OK   程序文件夹删了 
+  OK   设置文件夹删了 
+  OK   壁纸换回来了 现在 C:\Windows\web\wallpaper\Windows\img0.jpg
+== 完：0 项不对
