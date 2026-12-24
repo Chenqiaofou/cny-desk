@@ -14,7 +14,7 @@ struct ScreenRec { var id: Int32 = 0, main: Int32 = 0; var x: Float = 0, y: Floa
 struct WinRec { var id: Int64 = 0; var x: Float = 0, y: Float = 0, w: Float = 0, h: Float = 0; var front: Int32 = 0, pad: Int32 = 0 }
 struct TickIn { var ms: Double = 0; var mx: Float = 0, my: Float = 0; var buttons: Int32 = 0, battery: Int32 = 0 }
 struct TickOut { var wantsMouse: Int32 = 0, divider: Int32 = 1, lo: Int32 = 0, soundOn: Int32 = 0 }
-enum Ask: Int32 { case shown = 1, desktopOnly, autoHide, startupSet, startupGet, wallpaperOn, wallpaperOff, help, quit, screensChanged, screenCount, inDock, card, cardSave }
+enum Ask: Int32 { case shown = 1, desktopOnly, autoHide, startupSet, startupGet, wallpaperOn, wallpaperOff, help, quit, screensChanged, screenCount, inDock, card, cardSave, wallpaperGet }
 
 typealias Raw = UnsafeMutableRawPointer
 let supportDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(ProcessInfo.processInfo.environment["CNY_DIR"] ?? "CnyDesk")
@@ -36,8 +36,9 @@ Just leave it running. The little friends will celebrate by themselves. If you w
 • Lanterns swing, 福 turns upside down, and the dumplings can be eaten
 • Something to send your family: “Make a New Year card” under Have fun
 
-On New Year’s Eve a countdown appears in the corner, and at midnight fireworks fill the screen. Missed it? Click “Midnight”.
+On New Year’s Eve a countdown appears in the corner, and at midnight fireworks fill the screen. Missed it, or can’t wait? Click “Midnight show”.
 It hides during full-screen videos and games. Sound is off until you turn it on in Settings.
+Need some quiet? Right-click a friend and untick “Show on my desktop”. You can quit from there too.
 
 
 """
@@ -122,6 +123,7 @@ final class GlassView: NSView {
     override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true }
     override func mouseDown(with e: NSEvent) { let p = App.me.cursor(); core.down(Float(p.x), Float(p.y), nowMs()) }
     override func mouseUp(with e: NSEvent) { core.up(nowMs()) }
+    override func rightMouseDown(with e: NSEvent) { App.me.menu(e, self) }      // 右键点小人：和菜单栏小灯笼一样的菜单，想藏起来、想退出，手边就有
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
 }
 final class Overlay {
@@ -279,16 +281,18 @@ final class ControlPanel: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         win = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
         view = PanelView(frame: CGRect(origin: .zero, size: size)); super.init()
         win.title = T("除夕桌面", "CnyDesk"); win.titlebarAppearsTransparent = true; win.titleVisibility = .hidden; win.isReleasedWhenClosed = false; win.delegate = self; win.isMovableByWindowBackground = false; win.tabbingMode = .disallowed
-        view.k = k; view.wantsLayer = true; view.layer!.addSublayer(view.art); view.art.contentsGravity = .resize; win.contentView = view; win.center()
+        view.k = k; view.wantsLayer = true; view.layer!.addSublayer(view.art); view.art.contentsGravity = .resize; win.contentView = view; place()
         for i in 0..<3 {
             let t = NSTextField(); t.isBordered = false; t.drawsBackground = false; t.focusRingType = .none; t.font = .systemFont(ofSize: 13.5 * k); t.isHidden = true; t.tag = i; t.delegate = self; t.usesSingleLineMode = true; t.cell?.isScrollable = true
             edits.append(t); view.addSubview(t)
         }
     }
+    // 第一次放在哪：靠右，右边露出饭桌，左边留一整片给推车和烟花（和 PanelUI.Start 一样）
+    private func place() { win.center(); if let v = (win.screen ?? NSScreen.main)?.visibleFrame { win.setFrameOrigin(CGPoint(x: max(v.minX, max(v.midX - win.frame.width / 2, v.maxX - win.frame.width - 200)), y: win.frame.minY)) } }
     func show() {
         // 换过分辨率：按现在的屏幕重新定大小，整个窗口都要看得到
-        let scr = win.isVisible ? win.screen : NSScreen.main, k = Self.fit(scr); if abs(k - view.k) > 0.01 { view.k = k; win.setContentSize(CGSize(width: Self.size.width * k, height: Self.size.height * k)); canvas = nil; for t in edits { t.font = .systemFont(ofSize: 13.5 * k) }; win.center() }
-        if let v = scr?.visibleFrame, !win.isVisible, win.frame.minY < v.minY || win.frame.maxY > v.maxY + 1 { win.center() }
+        let scr = win.isVisible ? win.screen : NSScreen.main, k = Self.fit(scr); if abs(k - view.k) > 0.01 { view.k = k; win.setContentSize(CGSize(width: Self.size.width * k, height: Self.size.height * k)); canvas = nil; for t in edits { t.font = .systemFont(ofSize: 13.5 * k) }; place() }
+        if let v = scr?.visibleFrame, !win.isVisible, win.frame.minY < v.minY || win.frame.maxY > v.maxY + 1 { place() }
         var b = [UInt8](repeating: 0, count: 200); for t in edits { _ = core.getCouplet(Int32(t.tag), &b, 200); t.stringValue = String(cString: b); _ = core.getCouplet(Int32(t.tag + 3), &b, 200); t.placeholderString = String(cString: b) }
         dark = nil; paint(); if hiddenTest { win.level = behind; win.orderFrontRegardless() } else { NSApp.activate(ignoringOtherApps: true); win.makeKeyAndOrderFront(nil) }
         if timer == nil { let t = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.step() }; RunLoop.main.add(t, forMode: .common); timer = t }
@@ -435,6 +439,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDockMenu(_ s: NSApplication) -> NSMenu? {
         let m = NSMenu(); for (t, a) in [(T("打开控制窗口", "Open Control Window"), #selector(openPanel)), (T("放一场烟花", "Set Off Fireworks"), #selector(fireworks)), (T("显示在桌面上", "Show on My Desktop"), #selector(toggle))] { let i = m.addItem(withTitle: t, action: a, keyEquivalent: ""); i.target = self; if a == #selector(toggle) { i.state = core != nil && core.flag(0) == 1 ? .on : .off } }; return m
     }
+    func menu(_ e: NSEvent, _ v: NSView) { if let m = item.menu { NSMenu.popUpContextMenu(m, with: e, for: v) } }
     func menuNeedsUpdate(_ m: NSMenu) { showItem.state = core.flag(0) == 1 ? .on : .off }
     @objc func openPanel() { if panel == nil { panel = ControlPanel() }; panel!.show() }
     // 贺年图：开着就叫到前面来，没开就新画一张
@@ -465,6 +470,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .startupGet: return SMAppService.mainApp.status == .enabled ? 1 : 0
         case .wallpaperOn: return Wallpaper.apply() ? 1 : 0
         case .wallpaperOff: return Wallpaper.restore()
+        case .wallpaperGet: return Wallpaper.on ? 1 : 0
         case .help: DispatchQueue.main.async { self.help() }; return 1
         case .quit: DispatchQueue.main.async { self.quit() }; return 1
         case .screensChanged: DispatchQueue.main.async { self.rebuild(force: true) }; return 1
@@ -487,9 +493,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         • 灯笼会晃，福字能转，桌上的饺子能吃
         • 想发给家里人：在“来热闹”最下面点“存一张贺年图”
 
-        除夕那天屏幕角上有倒计时，零点全屏放烟花。错过了可以点“重看零点”。
+        除夕那天屏幕角上有倒计时，零点全屏放烟花。错过了、等不及，都可以点“零点烟花”。
         看全屏视频、打游戏时会自动藏起来。声音默认是关的，在“其他”里打开。
 
+        想清静一会儿：右键点小人，去掉“显示在桌面上”的勾就全部藏起来，也能在那里退出。
         关掉控制窗口不会退出，点菜单栏上的小灯笼可以再打开。
         """, helpEn + "Closing the control window doesn’t quit the app. Click the little lantern in the menu bar to open it again."); a.alertStyle = .informational; a.addButton(withTitle: T("知道了", "OK")); NSApp.activate(ignoringOtherApps: true); a.runModal()
     }
@@ -504,6 +511,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 case "snap": n += 1; for (i, o) in overlays.enumerated() { o.dump("\(dir)/snap\(n)-\(i)") }
                 case "stats": var b = [UInt8](repeating: 0, count: 4000); _ = core.stats(&b, 4000); print(String(format: "%.1f 秒 画了 \(Canvas.frames) 帧 撞上 \(Canvas.clash) 次 最久隔 \(Int(gapMax)) 毫秒 晚了 \(late) 次 最慢一帧 \(Int(costMax)) 看窗口 %.2f 毫秒 显示中 %d/%d 挡住 %d 鼠标 %d 电池 %d 窗口号 %@ ", at, scanMs, overlays.filter(\.visible).count, overlays.count, overlays.filter(\.covered).count, clickable ? 1 : 0, battery, overlays.map { String($0.panel.windowNumber) }.joined(separator: "/")) + String(cString: b)); fflush(stdout); gapMax = 0; late = 0; costMax = 0
                 case "panel": openPanel(); print("控制窗口 \(panel!.win.windowNumber)"); fflush(stdout)
+                case "light": NSApp.appearance = NSAppearance(named: .aqua)      // 截说明书里的图用：不管系统深浅，都按浅色画
                 case "panelsnap": panel?.save("\(dir)/panel.png")
                 case "card": openCard(); print("贺年图 \(card?.win.windowNumber ?? 0)"); fflush(stdout)
                 case "cardsnap": card?.save("\(dir)/cardwin.png"); if let v = card?.view, let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(dir)/cardfield.png")) }

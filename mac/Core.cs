@@ -19,7 +19,7 @@ namespace CnyDesk
     [StructLayout(LayoutKind.Sequential)] public struct TickOut { public int WantsMouse, Divider, Lo, SoundOn; }
 
     // 要 Swift 去做的事。编号和 Shell.swift 里的 Ask 一一对应
-    public enum Ask { Shown = 1, DesktopOnly, AutoHide, StartupSet, StartupGet, WallpaperOn, WallpaperOff, Help, Quit, ScreensChanged, ScreenCount, InDock, Card, CardSave }
+    public enum Ask { Shown = 1, DesktopOnly, AutoHide, StartupSet, StartupGet, WallpaperOn, WallpaperOff, Help, Quit, ScreensChanged, ScreenCount, InDock, Card, CardSave, WallpaperGet }
 
     class MacHost : IHost
     {
@@ -48,8 +48,9 @@ namespace CnyDesk
             if (n == 0) { UI.Say(Lang.T("至少要留一块屏幕", "Keep at least one display on")); return; } for (int j = 0; j < want.Length; j++) if (want[j]) Off.Remove(Scr[j].Id); else Off.Add(Scr[j].Id); Go(Ask.ScreensChanged, 0);
         }
         public void Changed() { Save(); }
-        public void SetWallpaper() { UI.Say(Go(Ask.WallpaperOn, 0) == 1 ? Lang.T("换好了", "Done") : Lang.T("没换成", "That didn’t work")); }
-        public void RestoreWallpaper() { int r = Go(Ask.WallpaperOff, 0); UI.Say(r == 1 ? Lang.T("换回来了", "Your wallpaper is back") : (r == 2 ? Lang.T("现在用的就是你自己的壁纸", "You’re already using your own") : Lang.T("原来那张图找不到了，没有动", "Can’t find your old picture, so nothing changed"))); }
+        bool wallOn; int wallAt = -1; public bool WallOn { get { int now = Environment.TickCount & int.MaxValue; if (wallAt < 0 || now < wallAt || now - wallAt > 3000) { wallAt = now; wallOn = Go(Ask.WallpaperGet, 0) == 1; } return wallOn; } }
+        public void SetWallpaper() { wallAt = -1; UI.Say(Go(Ask.WallpaperOn, 0) == 1 ? Lang.T("换好了", "Done") : Lang.T("没换成", "That didn’t work")); }
+        public void RestoreWallpaper() { wallAt = -1; int r = Go(Ask.WallpaperOff, 0); UI.Say(r == 1 ? Lang.T("换回来了", "Your wallpaper is back") : (r == 2 ? Lang.T("现在用的就是你自己的壁纸", "You’re already using your own") : Lang.T("原来那张图找不到了，没有动", "Can’t find your old picture, so nothing changed"))); }
         public void Help() { Go(Ask.Help, 0); }
         public void Quit() { Go(Ask.Quit, 0); }
         public void Card() { Go(Ask.Card, 0); }
@@ -70,7 +71,7 @@ namespace CnyDesk
                         case "coupletid": if (num) s.CoupletId = Math.Max(0, Math.Min(3, n)); break;
                         case "my1": s.MyCouplet[0] = v; break; case "my2": s.MyCouplet[1] = v; break; case "my3": s.MyCouplet[2] = v; break;
                         case "fu": s.FuOn = b; break; case "cracker": s.CrackerOn = b; break; case "table": s.ShowTable = b; break; case "countdown": s.Countdown = b; break;
-                        case "scraps": s.Scraps = b; break; case "snow": s.Snow = b; break; case "goods": if (num) s.Stock = Math.Max(0, Math.Min(3, n)); break;
+                        case "scraps": s.Scraps = b; break; case "snow": s.Snow = b; break; case "goods": if (num) s.Stock = Math.Max(0, Math.Min(3, n)); break; case "told": if (num) s.Told = n & 7; break;
                         case "pets": if (num) s.PetLevel = Math.Max(0, Math.Min(3, n)); break; case "petsize": if (num) s.PetSize = Math.Max(0, Math.Min(2, n)); break; case "busy": if (num) s.Busy = Math.Max(0, Math.Min(2, n)); break;
                         case "aunt": s.AuntOn = b; break; case "nianfed": if (num) s.NianFed = Math.Max(0, n); break; case "niantame": s.NianTame = b; break; case "midnight": if (num) s.MidnightYear = n; break;
                         case "volume": if (num) Volume = n; break; case "low": lowPower = b; break; case "battery": autoBattery = b; break; case "shown": shown = b; break; case "autohide": autoHide = b; break; case "desktoponly": desktopOnly = b; break; case "dock": inDock = b; break;
@@ -89,7 +90,7 @@ namespace CnyDesk
                 put("lanterns", s.Lanterns); put("winlanterns", s.WinLanterns); put("couplet", s.CoupletOn); num("coupletid", s.CoupletId);
                 for (int i = 0; i < 3; i++) sb.Append("my" + (i + 1) + "=" + (s.MyCouplet[i] ?? "").Replace("\r", "").Replace("\n", "") + "\n");
                 put("fu", s.FuOn); put("cracker", s.CrackerOn); put("table", s.ShowTable); put("countdown", s.Countdown); put("scraps", s.Scraps); put("snow", s.Snow);
-                num("pets", s.PetLevel); num("petsize", s.PetSize); num("busy", s.Busy); num("goods", s.Stock); put("aunt", s.AuntOn); num("nianfed", s.NianFed); put("niantame", s.NianTame); num("midnight", s.MidnightYear); num("volume", volume);
+                num("pets", s.PetLevel); num("petsize", s.PetSize); num("busy", s.Busy); num("goods", s.Stock); num("told", s.Told); put("aunt", s.AuntOn); num("nianfed", s.NianFed); put("niantame", s.NianTame); num("midnight", s.MidnightYear); num("volume", volume);
                 put("low", lowPower); put("battery", autoBattery); put("shown", shown); put("autohide", autoHide); put("desktoponly", desktopOnly); put("dock", inDock); sb.Append("offscreens=" + string.Join("|", Off) + "\n");
                 string tmp = FilePath + ".tmp"; File.WriteAllText(tmp, sb.ToString()); File.Move(tmp, FilePath, true);
             }

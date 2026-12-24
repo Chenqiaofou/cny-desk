@@ -3,7 +3,7 @@
 # 要用到：Xcode 的 swiftc、~/.dotnet 里的 .NET 8 SDK。不联网下载任何东西：运行时直接从本机的 .NET 里拿
 set -e
 cd "$(dirname "$0")"; DOTNET="$HOME/.dotnet"; RT=$(ls -d "$DOTNET"/shared/Microsoft.NETCore.App/8.* | tail -1)
-APP="build/除夕桌面.app"; C="$APP/Contents"; VER=1.2.1
+APP="build/除夕桌面.app"; C="$APP/Contents"; VER=1.2.2
 LOG=$("$DOTNET/dotnet" build -c Release CnyCore.csproj -v q -nologo 2>&1) || { echo "$LOG" | grep -E "error" | sort -u; echo "C# 没编译过，没打包"; exit 1; }
 rm -rf "$APP"; mkdir -p "$C/MacOS" "$C/Frameworks" "$C/Resources/core"
 swiftc -swift-version 5 -O -target arm64-apple-macos14.0 Shell.swift -o "$C/MacOS/CnyDesk"

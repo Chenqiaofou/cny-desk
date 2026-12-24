@@ -23,6 +23,7 @@ Just leave it running. The little friends will celebrate by themselves. If you w
 THE CONTROL WINDOW
 Click the CnyDesk icon in the Dock, or the little lantern in the menu bar.
 Closing the window does not quit the app. To quit, use Quit under Settings.
+Need some quiet? Right-click any of the little friends and untick "Show on my desktop". You can quit from there too.
 To keep it out of the Dock, turn off "Show in Dock" under Settings.
 Choose how many fireworks lie on the ground under Have fun. "None" is fine too.
 Sound is off until you turn it on in Settings.
@@ -30,7 +31,7 @@ You can write your own couplets: Decorate > Couplets on windows > My own. Lines 
 For snow, turn on "A little snow" under Decorate.
 
 REMOVING IT
-1. If you changed the wallpaper, click "Put mine back" under Decorate. If you turned on "Open at login", turn it off.
+1. If you changed the wallpaper, click "Put my own wallpaper back" under Decorate. If you turned on "Open at login", turn it off.
 2. Quit, then drag the app to the Trash.
 3. To remove its settings too, delete ~/Library/Application Support/CnyDesk
 
